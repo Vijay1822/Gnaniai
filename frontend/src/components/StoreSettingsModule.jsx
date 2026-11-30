@@ -15,14 +15,10 @@ import {
   FileText,
   Clock,
   Sparkles,
-  Download,
 } from 'lucide-react';
 import {
   updateBusinessSettings,
   resetDemoData,
-  getProducts,
-  getSales,
-  getSuppliers,
 } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 import Modal from './ui/Modal';
@@ -534,57 +530,6 @@ export default function StoreSettingsModule({ business, onBusinessUpdated }) {
 
                 <div className="ss-card-body">
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                    <div
-                      style={{
-                        padding: '16px',
-                        borderRadius: '8px',
-                        border: '1px solid var(--ss-cream-400)',
-                        background: 'var(--ss-cream-100)',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-                        <Download size={16} color="var(--ss-forest-700)" />
-                        <strong style={{ color: 'var(--ss-forest-800)' }}>Export Full Store Backup (JSON)</strong>
-                      </div>
-                      <p style={{ fontSize: '12.5px', color: 'var(--ss-cream-600)', margin: '0 0 12px', lineHeight: 1.5 }}>
-                        Download a complete snapshot of all products, live inventory levels, sales history, customer khata bills, and suppliers.
-                      </p>
-                      <button
-                        type="button"
-                        className="ss-btn ss-btn-secondary ss-btn-sm"
-                        onClick={async () => {
-                          try {
-                            const [prods, sales, sups] = await Promise.all([
-                              getProducts(),
-                              getSales(),
-                              getSuppliers(),
-                            ]);
-                            const backup = {
-                              business,
-                              exportTimestamp: new Date().toISOString(),
-                              products,
-                              sales,
-                              suppliers: sups,
-                            };
-                            const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
-                            const url = URL.createObjectURL(blob);
-                            const a = document.createElement('a');
-                            a.href = url;
-                            a.download = `StockSaathi_Backup_${new Date().toISOString().slice(0, 10)}.json`;
-                            document.body.appendChild(a);
-                            a.click();
-                            document.body.removeChild(a);
-                            URL.revokeObjectURL(url);
-                            setNotice('Full store backup downloaded successfully.');
-                          } catch (err) {
-                            setError('Backup failed: ' + err.message);
-                          }
-                        }}
-                      >
-                        <Download size={14} /> Download Full JSON Backup
-                      </button>
-                    </div>
-
                     <div
                       style={{
                         padding: '16px',
