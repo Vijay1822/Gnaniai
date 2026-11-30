@@ -230,12 +230,18 @@ router.post('/login-direct', async (req, res) => {
       await user.save();
     }
 
-    const business = await Business.findById(user.businessId);
+    let business = user.businessId ? await Business.findById(user.businessId) : null;
     if (!business) {
-      return res.status(404).json({
-        success: false,
-        message: 'Store profile for this user was not found.',
+      business = await Business.create({
+        businessName: user.displayName ? `${user.displayName}'s Store` : 'My Kirana Store',
+        ownerName: user.displayName || 'Store Owner',
+        email: cleanEmail,
+        phone: user.phoneNumber || '',
+        businessType: 'Kirana Store',
+        isDemo: false,
       });
+      user.businessId = business._id;
+      await user.save();
     }
 
     const sessionToken = jwt.sign(
@@ -340,7 +346,19 @@ router.post('/sync', async (req, res) => {
         user.firebaseUid = firebaseUid;
         await user.save();
       }
-      business = await Business.findById(user.businessId);
+      business = user.businessId ? await Business.findById(user.businessId) : null;
+      if (!business) {
+        business = await Business.create({
+          businessName: businessName?.trim() || `${displayName || 'Kirana'} Store`,
+          ownerName: displayName?.trim() || 'Store Owner',
+          email: email.toLowerCase().trim(),
+          phone: phone || '',
+          businessType: 'Kirana Store',
+          isDemo: false,
+        });
+        user.businessId = business._id;
+        await user.save();
+      }
     } else {
       // Create new business for the new shop owner
       const name = businessName?.trim() || `${displayName || 'Kirana'} Store`;

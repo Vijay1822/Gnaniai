@@ -50,7 +50,7 @@ if (isFirebaseConfigured) {
     app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
     try {
       auth = initializeAuth(app, {
-        persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+        persistence: [browserLocalPersistence, indexedDBLocalPersistence, browserSessionPersistence],
       });
     } catch {
       auth = getAuth(app);

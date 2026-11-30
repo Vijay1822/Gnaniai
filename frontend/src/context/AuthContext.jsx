@@ -24,6 +24,9 @@ function formatAuthError(err) {
   const code = (err?.code || '').toLowerCase();
   const text = (err?.message || '').toLowerCase();
 
+  if (code.includes('argument-error') || text.includes('argument-error')) {
+    return 'Please enter both your email address and password to sign in.';
+  }
   if (code.includes('configuration-not-found') || text.includes('configuration-not-found')) {
     return 'Cloud authentication is not activated. You can enter instantly with your store session.';
   }
@@ -120,10 +123,22 @@ export function AuthProvider({ children }) {
 
   const loginWithEmail = async (email, password, fallbackDirect = false) => {
     setAuthError('');
+    const cleanEmail = (email || '').trim();
+    const cleanPassword = password || '';
+    if (!cleanEmail) {
+      const err = new Error('Please enter your email address.');
+      setAuthError(err.message);
+      throw err;
+    }
+    if (!cleanPassword) {
+      const err = new Error('Please enter your password.');
+      setAuthError(err.message);
+      throw err;
+    }
     try {
       if (isFirebaseConfigured && auth && !fallbackDirect) {
         try {
-          const userCred = await signInWithEmailAndPassword(auth, email, password);
+          const userCred = await signInWithEmailAndPassword(auth, cleanEmail, cleanPassword);
           const token = await userCred.user.getIdToken();
           localStorage.setItem('token', token);
           const syncRes = await syncUserWithBackend({
@@ -137,16 +152,16 @@ export function AuthProvider({ children }) {
         } catch (fbErr) {
           console.warn('Firebase sign-in notice, falling back to local database auth:', fbErr.message);
           try {
-            const directRes = await loginDirect({ email, password });
+            const directRes = await loginDirect({ email: cleanEmail, password: cleanPassword });
             setCurrentUser(directRes.user);
             setBusiness(directRes.business);
             return { success: true, user: directRes.user, business: directRes.business, fallbackUsed: true };
           } catch (directErr) {
-            throw directErr;
+            throw fbErr?.code ? fbErr : directErr;
           }
         }
       } else {
-        const directRes = await loginDirect({ email, password });
+        const directRes = await loginDirect({ email: cleanEmail, password: cleanPassword });
         setCurrentUser(directRes.user);
         setBusiness(directRes.business);
         return { success: true, user: directRes.user, business: directRes.business };

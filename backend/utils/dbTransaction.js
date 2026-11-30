@@ -7,6 +7,10 @@ async function supportsTransactions() {
     return cachedSupportsTransactions;
   }
 
+  if (mongoose.connection?.readyState !== 1 || !mongoose.connection?.db) {
+    return false;
+  }
+
   try {
     const admin = mongoose.connection.db.admin();
     const hello = await admin.command({ hello: 1 });

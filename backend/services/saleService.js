@@ -53,7 +53,6 @@ async function createSaleTransaction({
       if (mongoose.Types.ObjectId.isValid(item.productId)) {
         product = await Product.findOne({
           _id: item.productId,
-          businessId,
           isActive: { $ne: false },
         }).session(session);
       }

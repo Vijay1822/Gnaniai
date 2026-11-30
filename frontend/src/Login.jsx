@@ -27,15 +27,26 @@ export default function Login({ onNavigateRegister, onLoginSuccess, onExploreDem
     e.preventDefault();
     setError('');
     setInfo('');
+
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      setError('Please enter your email address.');
+      return;
+    }
+    if (!isForgotMode && !password) {
+      setError('Please enter your password.');
+      return;
+    }
+
     setLoading(true);
 
     try {
       if (isForgotMode) {
-        await resetPassword(email);
+        await resetPassword(cleanEmail);
         setInfo('Password reset instructions sent to your email. Check your inbox.');
         setIsForgotMode(false);
       } else {
-        await loginWithEmail(email, password);
+        await loginWithEmail(cleanEmail, password);
         if (onLoginSuccess) onLoginSuccess();
       }
     } catch (err) {
