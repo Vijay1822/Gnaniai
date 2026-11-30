@@ -731,9 +731,9 @@ function Dashboard({
         {business?.offline && (
           <div
             style={{
-              padding: '8px 16px',
+              padding: '10px 14px',
               marginBottom: '16px',
-              borderRadius: '8px',
+              borderRadius: '10px',
               background: 'rgba(198, 167, 106, 0.12)',
               border: '1px solid rgba(198, 167, 106, 0.3)',
               color: 'var(--ss-forest-800)',
@@ -741,16 +741,17 @@ function Dashboard({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              gap: '8px',
+              gap: '10px',
+              flexWrap: 'wrap',
             }}
           >
-            <span>
+            <span style={{ flex: '1 1 200px', lineHeight: 1.4 }}>
               ℹ️ <strong>Interactive Showcase Sandbox:</strong> Operating in standalone demo mode with starter store records. All POS, inventory, and analytics features are interactive.
             </span>
             <button
               onClick={() => refreshDashboard()}
               className="ss-btn ss-btn-secondary ss-btn-sm"
-              style={{ fontSize: '11px', padding: '3px 8px' }}
+              style={{ fontSize: '11px', padding: '4px 10px', flexShrink: 0 }}
             >
               Retry Sync
             </button>

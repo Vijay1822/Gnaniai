@@ -327,12 +327,35 @@
   letter-spacing: 0.3px;
 }
 
+.register-grid-2col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+@media (max-width: 640px) {
+  .register-grid-2col {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+
 @media (max-width: 480px) {
   .login-card {
-    padding: 28px 22px;
+    padding: 24px 18px;
+    border-radius: 18px;
   }
 
   .login-heading h1 {
-    font-size: 25px;
+    font-size: 23px;
+  }
+
+  .login-brand {
+    margin-bottom: 24px;
+  }
+
+  .form-group input {
+    height: 44px;
+    font-size: 14px;
   }
 }

@@ -149,7 +149,7 @@ export default function Register({ onNavigateLogin, onRegisterSuccess, onExplore
         )}
 
         <form onSubmit={handleSubmit}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
+          <div className="register-grid-2col">
             <div className="form-group">
               <label>Store / Business Name</label>
               <input
@@ -173,7 +173,7 @@ export default function Register({ onNavigateLogin, onRegisterSuccess, onExplore
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
+          <div className="register-grid-2col">
             <div className="form-group">
               <label>Email Address</label>
               <input

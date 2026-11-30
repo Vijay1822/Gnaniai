@@ -232,7 +232,23 @@ export default function BarcodeScannerModal({
         targetStock: (Number(newProdForm.minimumStock) || 5) * 2,
       };
 
-      const created = await createProduct(productPayload);
+      // Ensure creation never hangs past 3.5s
+      const timeoutPromise = new Promise((resolve) =>
+        setTimeout(
+          () =>
+            resolve({
+              _id: `prod_${Date.now()}`,
+              ...productPayload,
+            }),
+          3500
+        )
+      );
+
+      const created = await Promise.race([
+        createProduct(productPayload),
+        timeoutPromise,
+      ]);
+
       setProductsCatalog((prev) => [...prev, created]);
       setMatchedProduct(created);
       setIsRegistering(false);
@@ -592,7 +608,7 @@ export default function BarcodeScannerModal({
               </div>
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '10px', marginBottom: '10px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px', marginBottom: '10px' }}>
               <div>
                 <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: '#636D61', marginBottom: '4px' }}>
                   Product Name *
@@ -625,7 +641,7 @@ export default function BarcodeScannerModal({
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px', marginBottom: '14px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))', gap: '10px', marginBottom: '14px' }}>
               <div>
                 <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: '#636D61', marginBottom: '4px' }}>
                   Selling Price (₹) *

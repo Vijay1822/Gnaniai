@@ -99,12 +99,16 @@ app.get('/', (req, res) => {
   });
 });
 
+const { getLastDbError } = require('./config/db');
+
 app.get('/api/health', (req, res) => {
   res.json({
     success: true,
     message: 'StockSaathi AI backend is healthy',
     platform: process.env.VERCEL ? 'vercel' : 'node',
-    database: mongoose.connection?.readyState === 1 ? 'connected' : 'connecting',
+    database: mongoose.connection?.readyState === 1 ? 'connected' : (mongoose.connection?.readyState === 2 ? 'connecting' : 'disconnected'),
+    has_mongodb_uri: Boolean(process.env.MONGODB_URI || process.env.MONGO_URI),
+    last_db_error: getLastDbError ? getLastDbError() : null,
   });
 });
 

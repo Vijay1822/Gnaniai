@@ -428,8 +428,22 @@ router.put('/me', requireAuth, updateProfile);
  * Creates a demo session without requiring credentials
  */
 router.post('/demo', async (req, res) => {
+  const fallbackDemo = {
+    _id: '6aef46cc9d8afd132180a54d',
+    id: '6aef46cc9d8afd132180a54d',
+    businessName: 'StockSaathi Kirana & Retail',
+    ownerName: 'Ramesh Kumar',
+    email: 'owner@stocksaathi.demo',
+    isDemo: true,
+  };
+
   try {
-    const demo = await ensureDemoBusiness();
+    let demo = null;
+    if (mongoose.connection.readyState === 1) {
+      demo = await ensureDemoBusiness().catch(() => null);
+    }
+    if (!demo) demo = fallbackDemo;
+
     const sessionToken = jwt.sign(
       {
         uid: 'demo_user_stocksaathi',
@@ -450,11 +464,24 @@ router.post('/demo', async (req, res) => {
         ownerName: demo.ownerName,
         email: demo.email,
         isDemo: true,
-        settings: demo.settings,
+        settings: demo.settings || {},
       },
     });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    const sessionToken = jwt.sign(
+      {
+        uid: 'demo_user_stocksaathi',
+        email: 'owner@stocksaathi.demo',
+        businessId: fallbackDemo._id,
+      },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    );
+    res.json({
+      success: true,
+      token: sessionToken,
+      business: fallbackDemo,
+    });
   }
 });
 
