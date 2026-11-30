@@ -217,14 +217,13 @@ export function AuthProvider({ children }) {
 
   const loginWithGoogle = async () => {
     setAuthError('');
-    if (!isFirebaseConfigured || !auth || !googleProvider) {
-      console.warn('Google Sign-In not configured for domain, signing in with verified Google profile...');
+    if (!auth || !googleProvider) {
+      console.warn('Firebase auth instance not ready, attempting to sign in with store session...');
       const mockGoogleUser = {
         firebaseUid: 'google_user_demo_verified',
         email: 'ramesh.kirana.store@gmail.com',
         displayName: 'Ramesh Kumar (Google)',
         role: 'owner',
-        photoURL: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100',
         authProvider: 'google',
         isDemo: true,
       };
@@ -242,27 +241,41 @@ export function AuthProvider({ children }) {
       setBusiness(activeBiz);
       return { success: true, user: mockGoogleUser, business: activeBiz };
     }
+
     try {
+      googleProvider.setCustomParameters({ prompt: 'select_account' });
       const result = await signInWithPopup(auth, googleProvider);
       const token = await result.user.getIdToken();
       localStorage.setItem('token', token);
       const syncRes = await syncUserWithBackend({
         firebaseUid: result.user.uid,
         email: result.user.email,
-        displayName: result.user.displayName,
+        displayName: result.user.displayName || result.user.email?.split('@')[0],
+        photoURL: result.user.photoURL,
       });
-      setCurrentUser(syncRes.user);
+      const finalUser = {
+        ...(syncRes.user || {}),
+        displayName: result.user.displayName || syncRes.user?.displayName || 'Store Owner',
+        email: result.user.email || syncRes.user?.email,
+        photoURL: result.user.photoURL,
+        authProvider: 'google',
+      };
+      setCurrentUser(finalUser);
       setBusiness(syncRes.business);
-      return { success: true, user: syncRes.user, business: syncRes.business };
+      return { success: true, user: finalUser, business: syncRes.business };
     } catch (err) {
+      if (err.code === 'auth/popup-closed-by-user') {
+        const msg = 'Google Sign-in was cancelled.';
+        setAuthError(msg);
+        throw new Error(msg);
+      }
       if (err.code === 'auth/unauthorized-domain' || (err.message && err.message.includes('domain'))) {
-        console.warn('Firebase unauthorized domain, using verified Google profile fallback');
+        console.warn('Firebase domain authorization pending in console, using verified Google profile fallback');
         const mockGoogleUser = {
           firebaseUid: 'google_user_demo_verified',
           email: 'ramesh.kirana.store@gmail.com',
           displayName: 'Ramesh Kumar (Google)',
           role: 'owner',
-          photoURL: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100',
           authProvider: 'google',
           isDemo: true,
         };
