@@ -269,7 +269,20 @@ export async function getCurrentUser() {
   }
 }
 
+let cachedProductsList = null;
+let cachedSuppliersList = null;
+let cachedSalesList = null;
+
 export function emitDataUpdated(entities = ['all']) {
+  if (entities.includes('all') || entities.includes('products')) {
+    cachedProductsList = null;
+  }
+  if (entities.includes('all') || entities.includes('sales')) {
+    cachedSalesList = null;
+  }
+  if (entities.includes('all') || entities.includes('suppliers')) {
+    cachedSuppliersList = null;
+  }
   window.dispatchEvent(new Event('inventory-updated'));
   window.dispatchEvent(
     new CustomEvent('stocksaathi-data-updated', { detail: { entities } })
@@ -626,10 +639,6 @@ export async function askBusinessCopilot(message) {
 
 // ---------------- PRODUCTS & INVENTORY ----------------
 
-let cachedProductsList = null;
-let cachedSuppliersList = null;
-let cachedSalesList = null;
-
 export function getCachedProducts() {
   return cachedProductsList || OFFLINE_STARTER_PRODUCTS;
 }
@@ -828,17 +837,19 @@ export async function performStockOperation(productId, payload) {
     console.warn('Backend stock op notice (demo session update):', err.message);
     const target = OFFLINE_STARTER_PRODUCTS.find((p) => p._id === productId);
     if (target) {
+      const op = String(payload.operationType || '').toLowerCase();
       const delta = Number(payload.quantity || 0);
-      if (payload.operationType === 'ADD' || payload.operationType === 'RESTOCK') {
-        target.currentStock += delta;
-      } else if (payload.operationType === 'DEDUCT' || payload.operationType === 'DAMAGED') {
-        target.currentStock = Math.max(0, target.currentStock - delta);
-      } else if (payload.operationType === 'SET' || payload.operationType === 'COUNT') {
-        target.currentStock = delta;
+      if (['add', 'restock', 'stock_in', 'stock_add'].includes(op)) {
+        target.currentStock = Math.round((target.currentStock + delta) * 100) / 100;
+      } else if (['deduct', 'damaged', 'expired', 'stock_out', 'stock_remove'].includes(op)) {
+        target.currentStock = Math.max(0, Math.round((target.currentStock - delta) * 100) / 100);
+      } else if (['set', 'count', 'set_stock'].includes(op)) {
+        target.currentStock = Math.max(0, Number(payload.absoluteTarget !== undefined ? payload.absoluteTarget : delta));
       }
     }
+    cachedProductsList = null;
     emitDataUpdated(['products', 'dashboard', 'transactions']);
-    return { success: true, message: 'Stock updated successfully in demo session.' };
+    return { success: true, message: 'Stock updated successfully in store session.' };
   }
 }
 
@@ -1802,9 +1813,29 @@ export async function sendVoiceQuery(payload) {
     if (!response.ok && !result.answer) {
       throw new Error(result.message || 'Voice AI processing failed');
     }
-    if (result.mutatedEntities?.length) {
-      emitDataUpdated(result.mutatedEntities);
+
+    // Immediately synchronize local store products with the voice action result
+    if (result.actionResult) {
+      const prodsToUpdate = result.actionResult.products || (result.actionResult.product ? [result.actionResult.product] : []);
+      if (Array.isArray(prodsToUpdate) && prodsToUpdate.length > 0) {
+        for (const up of prodsToUpdate) {
+          const upId = String(up._id || '');
+          const upName = String(up.name || '').toLowerCase().trim();
+          const target = OFFLINE_STARTER_PRODUCTS.find(
+            (p) => (upId && String(p._id) === upId) || (upName && p.name.toLowerCase().trim() === upName)
+          );
+          if (target && up.updatedStock !== undefined) {
+            target.currentStock = Number(up.updatedStock);
+          }
+        }
+      }
     }
+
+    cachedProductsList = null;
+    const mutated = result.mutatedEntities?.length
+      ? result.mutatedEntities
+      : ['products', 'dashboard', 'transactions'];
+    emitDataUpdated(mutated);
     return result;
   } catch (err) {
     console.warn('Voice assistant query notice (using fallback):', err.message);
@@ -1830,9 +1861,28 @@ export async function confirmVoiceAction(payload) {
     if (!response.ok && !result.answer) {
       throw new Error(result.message || 'Failed to confirm voice action');
     }
-    if (result.mutatedEntities?.length) {
-      emitDataUpdated(result.mutatedEntities);
+
+    if (result.actionResult) {
+      const prodsToUpdate = result.actionResult.products || (result.actionResult.product ? [result.actionResult.product] : []);
+      if (Array.isArray(prodsToUpdate) && prodsToUpdate.length > 0) {
+        for (const up of prodsToUpdate) {
+          const upId = String(up._id || '');
+          const upName = String(up.name || '').toLowerCase().trim();
+          const target = OFFLINE_STARTER_PRODUCTS.find(
+            (p) => (upId && String(p._id) === upId) || (upName && p.name.toLowerCase().trim() === upName)
+          );
+          if (target && up.updatedStock !== undefined) {
+            target.currentStock = Number(up.updatedStock);
+          }
+        }
+      }
     }
+
+    cachedProductsList = null;
+    const mutated = result.mutatedEntities?.length
+      ? result.mutatedEntities
+      : ['products', 'dashboard', 'transactions'];
+    emitDataUpdated(mutated);
     return result;
   } catch (err) {
     console.warn('Voice confirm notice (demo simulation):', err.message);

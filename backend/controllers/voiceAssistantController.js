@@ -6,6 +6,11 @@ const Supplier = require('../models/Supplier');
 const PurchaseOrder = require('../models/PurchaseOrder');
 const InventoryTransaction = require('../models/InventoryTransaction');
 const PendingAction = require('../models/PendingAction');
+const {
+  getOfflineProducts,
+  updateOfflineProductStock,
+  addOfflineProduct,
+} = require('../utils/offlineCatalog');
 
 const { findMatchingProducts } = require('../utils/productMatcher');
 const { convertQuantity, normalizeUnit, parseSpokenQuantity, SUPPORTED_UNITS } = require('../utils/unitUtils');
@@ -421,15 +426,32 @@ const VOICE_TOOLS = [
 const ACTION_RUNNERS = {
   async stock_in({ businessId, payload, originalTranscript }) {
     if (mongoose.connection?.readyState !== 1) {
-      const item = payload.items[0];
-      const qty = item.convertedQuantity || 5;
-      const unit = item.productUnit || 'kg';
-      const name = item.productName || 'Ashirvaad Atta';
+      const results = [];
+      for (const item of payload.items) {
+        const qty = Number(item.convertedQuantity || 1);
+        const res = updateOfflineProductStock(item.productId || item.productName, qty);
+        results.push({
+          productName: res ? res.product.name : (item.productName || 'Store Item'),
+          unit: res ? res.product.unit : (item.productUnit || 'kg'),
+          updatedStock: res ? res.updatedStock : qty,
+          previousStock: res ? res.previousStock : 0,
+          quantity: qty,
+          productId: res?.product._id || item.productId,
+        });
+      }
       return {
-        answer: `Added ${qty} ${unit} of ${name}. Current stock is now updated to 23 ${unit}.`,
+        answer: results
+          .map((r) => `Added ${r.quantity} ${r.unit} of ${r.productName}. Current stock is now ${r.updatedStock} ${r.unit}.`)
+          .join(' '),
         actionResult: {
           type: 'stock_in',
-          products: [{ name, updatedStock: 23, unit }],
+          products: results.map((r) => ({
+            _id: r.productId,
+            name: r.productName,
+            previousStock: r.previousStock,
+            updatedStock: r.updatedStock,
+            unit: r.unit,
+          })),
         },
         mutatedEntities: ['products', 'dashboard', 'transactions'],
       };
@@ -494,9 +516,27 @@ const ACTION_RUNNERS = {
   async adjust_stock_common(ctx, opType, labelPrefix) {
     const item = ctx.payload.items[0];
     if (mongoose.connection?.readyState !== 1) {
+      const isTarget = ctx.actionType === 'set_stock';
+      const isDeduction = ['stock_remove', 'damaged', 'expired'].includes(ctx.actionType);
+      const qtyDelta = isDeduction ? -Math.abs(item.convertedQuantity) : item.convertedQuantity;
+      const res = updateOfflineProductStock(
+        item.productId || item.productName,
+        isTarget ? item.convertedQuantity : qtyDelta,
+        isTarget
+      );
+      const prodName = res ? res.product.name : item.productName;
+      const unit = res ? res.product.unit : item.productUnit;
+      const updatedStock = res ? res.updatedStock : 0;
+      const prevStock = res ? res.previousStock : 0;
       return {
-        answer: `${labelPrefix} ${item.convertedQuantity} ${item.productUnit} of ${item.productName}. Remaining stock has been updated.`,
-        actionResult: { type: ctx.actionType, product: { name: item.productName } },
+        answer:
+          ctx.actionType === 'set_stock'
+            ? `Updated ${prodName} stock to ${updatedStock} ${unit} (was ${prevStock} ${unit}).`
+            : `${labelPrefix} ${Math.abs(item.convertedQuantity)} ${unit} of ${prodName}. Remaining stock is ${updatedStock} ${unit}.`,
+        actionResult: {
+          type: ctx.actionType,
+          products: [{ _id: res?.product._id, name: prodName, previousStock: prevStock, updatedStock, unit }],
+        },
         mutatedEntities: ['products', 'dashboard', 'transactions'],
       };
     }
@@ -532,10 +572,29 @@ const ACTION_RUNNERS = {
 
   async create_sale({ businessId, payload }) {
     if (mongoose.connection?.readyState !== 1) {
-      const itemsSummary = payload.items.map((i) => `${i.convertedQuantity || 1} ${i.productUnit || 'packet'} ${i.productName || 'Parle-G'}`).join(', ');
+      const updatedProducts = [];
+      for (const it of payload.items) {
+        const qty = Number(it.convertedQuantity || 1);
+        const res = updateOfflineProductStock(it.productId || it.productName, -qty);
+        if (res) {
+          updatedProducts.push({
+            _id: res.product._id,
+            name: res.product.name,
+            previousStock: res.previousStock,
+            updatedStock: res.updatedStock,
+            unit: res.product.unit,
+          });
+        }
+      }
+      const itemsSummary = payload.items
+        .map((i) => `${i.convertedQuantity || 1} ${i.productUnit || 'packet'} ${i.productName || 'Item'}`)
+        .join(', ');
       return {
         answer: `Bill created for ${itemsSummary}. Total amount: ₹${(payload.totalAmount || 20).toLocaleString('en-IN')} (${payload.paymentMethod || 'Cash'}). Inventory updated.`,
-        actionResult: { type: 'create_sale' },
+        actionResult: {
+          type: 'create_sale',
+          products: updatedProducts,
+        },
         mutatedEntities: ['products', 'sales', 'dashboard', 'transactions'],
       };
     }
@@ -1021,8 +1080,10 @@ const TOOL_HANDLERS = {
     const minimumStock = Math.max(0, Number(args.minimumStock ?? 5));
 
     let sku = generateUniqueSku(cleanName);
-    while (await Product.findOne({ businessId: ctx.business._id, sku })) {
-      sku = generateUniqueSku(cleanName + Math.floor(Math.random() * 99));
+    if (mongoose.connection?.readyState === 1) {
+      while (await Product.findOne({ businessId: ctx.business._id, sku })) {
+        sku = generateUniqueSku(cleanName + Math.floor(Math.random() * 99));
+      }
     }
 
     const aliases = Array.from(
@@ -1032,24 +1093,42 @@ const TOOL_HANDLERS = {
       ])
     );
 
-    const product = await Product.create({
-      businessId: ctx.business._id,
-      name: cleanName,
-      brand: (args.brand || '').trim(),
-      sku,
-      category: args.category || 'Grocery',
-      unit: baseUnit,
-      costPrice,
-      sellingPrice,
-      currentStock: initialStock,
-      minimumStock,
-      targetStock: Math.max(minimumStock * 2, initialStock),
-      aliases,
-      lastRestockedAt: initialStock > 0 ? new Date() : undefined,
-    });
+    let product = null;
+    if (mongoose.connection?.readyState !== 1) {
+      product = addOfflineProduct({
+        businessId: ctx.business._id,
+        name: cleanName,
+        brand: (args.brand || '').trim(),
+        sku,
+        category: args.category || 'Grocery',
+        unit: baseUnit,
+        costPrice,
+        sellingPrice,
+        currentStock: initialStock,
+        minimumStock,
+        targetStock: Math.max(minimumStock * 2, initialStock),
+        aliases,
+      });
+    } else {
+      product = await Product.create({
+        businessId: ctx.business._id,
+        name: cleanName,
+        brand: (args.brand || '').trim(),
+        sku,
+        category: args.category || 'Grocery',
+        unit: baseUnit,
+        costPrice,
+        sellingPrice,
+        currentStock: initialStock,
+        minimumStock,
+        targetStock: Math.max(minimumStock * 2, initialStock),
+        aliases,
+        lastRestockedAt: initialStock > 0 ? new Date() : undefined,
+      });
+    }
 
     let tx = null;
-    if (initialStock > 0) {
+    if (mongoose.connection?.readyState === 1 && initialStock > 0) {
       tx = await InventoryTransaction.create({
         businessId: ctx.business._id,
         productId: product._id,
@@ -2141,16 +2220,7 @@ exports.processVoiceQuery = async (req, res) => {
     }
 
     if (!products || products.length === 0) {
-      products = [
-        { _id: '674a12bc0000000000000001', name: 'Ashirvaad Atta', brand: 'Aashirvaad', sku: 'ATTA-001', barcode: '8901725123456', category: 'Staples', unit: 'kg', costPrice: 42, sellingPrice: 52, currentStock: 18, minimumStock: 15, targetStock: 50, aliases: ['atta', 'aashirvaad'] },
-        { _id: '674a12bc0000000000000002', name: 'Basmati Rice', brand: 'India Gate', sku: 'RICE-001', barcode: '8901058000101', category: 'Staples', unit: 'kg', costPrice: 88, sellingPrice: 115, currentStock: 45, minimumStock: 15, targetStock: 60, aliases: ['rice', 'chawal'] },
-        { _id: '674a12bc0000000000000003', name: 'Tata Salt', brand: 'Tata', sku: 'SALT-001', barcode: '8901058000202', category: 'Staples', unit: 'packet', costPrice: 22, sellingPrice: 28, currentStock: 50, minimumStock: 10, targetStock: 60, aliases: ['salt', 'namak'] },
-        { _id: '674a12bc0000000000000004', name: 'Toor Dal', brand: 'Popular', sku: 'DAL-001', barcode: '8901058000303', category: 'Staples', unit: 'kg', costPrice: 140, sellingPrice: 168, currentStock: 25, minimumStock: 10, targetStock: 35, aliases: ['dal', 'tuvar dal'] },
-        { _id: '674a12bc0000000000000005', name: 'Fortune Sunflower Oil', brand: 'Fortune', sku: 'OIL-001', barcode: '8901058000404', category: 'EdibleOil', unit: 'litre', costPrice: 130, sellingPrice: 155, currentStock: 22, minimumStock: 10, targetStock: 35, aliases: ['oil', 'tel'] },
-        { _id: '674a12bc0000000000000006', name: 'Parle-G Gold Biscuits', brand: 'Parle', sku: 'PARLE-001', barcode: '8901719101010', category: 'Snacks', unit: 'packet', costPrice: 8, sellingPrice: 10, currentStock: 80, minimumStock: 20, targetStock: 100, aliases: ['biscuit', 'parle-g'] },
-        { _id: '674a12bc0000000000000007', name: 'Colgate Strong Teeth', brand: 'Colgate', sku: 'COLG-001', barcode: '8901314010101', category: 'PersonalCare', unit: 'piece', costPrice: 52, sellingPrice: 65, currentStock: 35, minimumStock: 12, targetStock: 50, aliases: ['toothpaste', 'colgate'] },
-        { _id: '674a12bc0000000000000008', name: 'Dabur Ashwagandha Churna', brand: 'Dabur', sku: 'ASHW-001', barcode: '8901207000215', category: 'PersonalCare', unit: 'box', costPrice: 165, sellingPrice: 210, currentStock: 28, minimumStock: 10, targetStock: 45, aliases: ['ashwagandha'] },
-      ];
+      products = getOfflineProducts();
     }
     if (!suppliers || suppliers.length === 0) {
       suppliers = [

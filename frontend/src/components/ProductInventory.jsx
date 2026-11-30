@@ -128,12 +128,12 @@ export default function ProductInventory() {
   const streamRef = useRef(null);
   const csvInputRef = useRef(null);
 
-  async function loadAll() {
+  async function loadAll(forceRefresh = true) {
     try {
       setError('');
       const [prods, sups, txs] = await Promise.all([
-        getProducts(),
-        getSuppliers().catch(() => []),
+        getProducts(false, forceRefresh),
+        getSuppliers(forceRefresh).catch(() => []),
         getInventoryTransactions({ limit: 80 }).catch(() => []),
       ]);
       setProducts(Array.isArray(prods) ? prods : []);
@@ -149,10 +149,15 @@ export default function ProductInventory() {
   }
 
   useEffect(() => {
-    loadAll();
-    window.addEventListener('stocksaathi-data-updated', loadAll);
+    loadAll(true);
+    const handleDataUpdated = () => {
+      loadAll(true);
+    };
+    window.addEventListener('stocksaathi-data-updated', handleDataUpdated);
+    window.addEventListener('inventory-updated', handleDataUpdated);
     return () => {
-      window.removeEventListener('stocksaathi-data-updated', loadAll);
+      window.removeEventListener('stocksaathi-data-updated', handleDataUpdated);
+      window.removeEventListener('inventory-updated', handleDataUpdated);
       stopCameraStream();
     };
   }, []);

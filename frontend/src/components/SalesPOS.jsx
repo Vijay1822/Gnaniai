@@ -87,10 +87,10 @@ function SalesPOS({ business }) {
   const [showUpiQrModal, setShowUpiQrModal] = useState(false);
   const [creditDueDate, setCreditDueDate] = useState('');
 
-  const loadProducts = async () => {
+  const loadProducts = async (forceRefresh = false) => {
     try {
       if (!products.length) setLoading(true);
-      const data = await getProducts();
+      const data = await getProducts(false, forceRefresh);
       setProducts(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error('Failed to load products:', error);
@@ -102,8 +102,10 @@ function SalesPOS({ business }) {
   };
 
   useEffect(() => {
-    loadProducts();
-    window.addEventListener('stocksaathi-data-updated', loadProducts);
+    loadProducts(true);
+    const handleUpdate = () => loadProducts(true);
+    window.addEventListener('stocksaathi-data-updated', handleUpdate);
+    window.addEventListener('inventory-updated', handleUpdate);
 
     const handleLoadDraftBill = (e) => {
       const draft = e?.detail || e;
@@ -203,7 +205,8 @@ function SalesPOS({ business }) {
     window.addEventListener('stocksaathi-load-draft-bill', handleLoadDraftBill);
 
     return () => {
-      window.removeEventListener('stocksaathi-data-updated', loadProducts);
+      window.removeEventListener('stocksaathi-data-updated', handleUpdate);
+      window.removeEventListener('inventory-updated', handleUpdate);
       window.removeEventListener('stocksaathi-load-draft-bill', handleLoadDraftBill);
     };
   }, []);

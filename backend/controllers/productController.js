@@ -8,6 +8,12 @@ const {
   applyStockOperation,
   undoInventoryTransaction,
 } = require('../services/inventoryService');
+const {
+  getOfflineProducts,
+  addOfflineProduct,
+  updateOfflineProductStock,
+  removeOfflineProduct,
+} = require('../utils/offlineCatalog');
 
 // Add a new product (and log opening stock if > 0)
 const addProduct = async (req, res) => {
@@ -75,8 +81,7 @@ const addProduct = async (req, res) => {
     const normalizedUnit = normalizeUnit(unit || 'piece') || 'piece';
 
     if (mongoose.connection.readyState !== 1) {
-      const offlineProduct = {
-        _id: 'prod_' + Date.now(),
+      const offlineProduct = addOfflineProduct({
         businessId,
         name: name.trim(),
         brand: (brand || '').trim(),
@@ -91,7 +96,7 @@ const addProduct = async (req, res) => {
         targetStock: Number(targetStock ?? 0),
         aliases: parsedAliases,
         location: (location || 'Main Store').trim(),
-      };
+      });
       return res.status(201).json({
         success: true,
         message: 'Product added successfully',
@@ -303,19 +308,11 @@ const getProducts = async (req, res) => {
         : '6aef46cc9d8afd132180a54d';
 
     if (mongoose.connection.readyState !== 1) {
+      const offlineList = getOfflineProducts(includeArchived === 'true');
       return res.status(200).json({
         success: true,
-        count: 8,
-        data: [
-          { _id: '674a12bc0000000000000001', businessId: businessId || '6aef46cc9d8afd132180a54d', name: 'Ashirvaad Atta', brand: 'Aashirvaad', sku: 'ATTA-001', barcode: '8901725123456', category: 'Staples', unit: 'kg', costPrice: 42, sellingPrice: 52, currentStock: 18, minimumStock: 15, targetStock: 50 },
-          { _id: '674a12bc0000000000000002', businessId: businessId || '6aef46cc9d8afd132180a54d', name: 'Basmati Rice', brand: 'India Gate', sku: 'RICE-001', barcode: '8901058000101', category: 'Staples', unit: 'kg', costPrice: 88, sellingPrice: 115, currentStock: 45, minimumStock: 15, targetStock: 60 },
-          { _id: '674a12bc0000000000000003', businessId: businessId || '6aef46cc9d8afd132180a54d', name: 'Tata Salt', brand: 'Tata', sku: 'SALT-001', barcode: '8901058000202', category: 'Staples', unit: 'packet', costPrice: 22, sellingPrice: 28, currentStock: 50, minimumStock: 10, targetStock: 60 },
-          { _id: '674a12bc0000000000000004', businessId: businessId || '6aef46cc9d8afd132180a54d', name: 'Toor Dal', brand: 'Popular', sku: 'DAL-001', barcode: '8901058000303', category: 'Staples', unit: 'kg', costPrice: 140, sellingPrice: 168, currentStock: 25, minimumStock: 10, targetStock: 35 },
-          { _id: '674a12bc0000000000000005', businessId: businessId || '6aef46cc9d8afd132180a54d', name: 'Fortune Sunflower Oil', brand: 'Fortune', sku: 'OIL-001', barcode: '8901058000404', category: 'EdibleOil', unit: 'litre', costPrice: 130, sellingPrice: 155, currentStock: 22, minimumStock: 10, targetStock: 35 },
-          { _id: '674a12bc0000000000000006', businessId: businessId || '6aef46cc9d8afd132180a54d', name: 'Parle-G Gold Biscuits', brand: 'Parle', sku: 'PARLE-001', barcode: '8901719101010', category: 'Snacks', unit: 'packet', costPrice: 8, sellingPrice: 10, currentStock: 80, minimumStock: 20, targetStock: 100 },
-          { _id: '674a12bc0000000000000007', businessId: businessId || '6aef46cc9d8afd132180a54d', name: 'Colgate Strong Teeth', brand: 'Colgate', sku: 'COLG-001', barcode: '8901314010101', category: 'PersonalCare', unit: 'piece', costPrice: 52, sellingPrice: 65, currentStock: 35, minimumStock: 12, targetStock: 50 },
-          { _id: '674a12bc0000000000000008', businessId: businessId || '6aef46cc9d8afd132180a54d', name: 'Dabur Ashwagandha Churna', brand: 'Dabur', sku: 'ASHW-001', barcode: '8901207000215', category: 'PersonalCare', unit: 'box', costPrice: 165, sellingPrice: 210, currentStock: 28, minimumStock: 10, targetStock: 45 }
-        ]
+        count: offlineList.length,
+        data: offlineList,
       });
     }
 
@@ -487,6 +484,27 @@ const performStockOperation = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'businessId and operationType are required',
+      });
+    }
+
+    if (mongoose.connection.readyState !== 1) {
+      const isTarget = operationType === 'set_stock';
+      let delta = Number(quantity || 0);
+      if (['stock_remove', 'damaged', 'expired'].includes(operationType)) {
+        delta = -Math.abs(delta);
+      }
+      const updated = updateOfflineProductStock(id, isTarget ? absoluteTarget : delta, isTarget);
+      if (!updated) {
+        return res.status(404).json({ success: false, message: 'Product not found in store catalog' });
+      }
+      return res.status(200).json({
+        success: true,
+        message: `Stock updated: ${updated.product.name} is now ${updated.updatedStock} ${updated.product.unit}`,
+        data: {
+          product: updated.product,
+          previousStock: updated.previousStock,
+          updatedStock: updated.updatedStock,
+        },
       });
     }
 
