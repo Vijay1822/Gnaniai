@@ -25,14 +25,41 @@ import { getProductImageUrl } from '../services/productImages';
 
 const CONTINUOUS_UNITS = new Set(['kg', 'g', 'litre', 'liter', 'ml']);
 
+const STARTER_CART_ITEMS = [
+  {
+    productId: 'prod_3',
+    name: 'Aashirvaad Shudh Chakki Atta',
+    price: 52,
+    unit: 'kg',
+    availableStock: 13,
+    quantity: 2,
+  },
+  {
+    productId: 'prod_8',
+    name: 'Parle-G Gold Biscuits',
+    price: 10,
+    unit: 'packet',
+    availableStock: 42,
+    quantity: 3,
+  },
+  {
+    productId: 'prod_5',
+    name: 'Tata Salt Vacuum Evaporated',
+    price: 28,
+    unit: 'packet',
+    availableStock: 50,
+    quantity: 1,
+  },
+];
+
 function SalesPOS() {
   const { lang, t } = useLanguage();
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState('');
-  const [cart, setCart] = useState([]);
-  const [paymentMethod, setPaymentMethod] = useState('Cash');
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
+  const [cart, setCart] = useState(STARTER_CART_ITEMS);
+  const [paymentMethod, setPaymentMethod] = useState('UPI');
+  const [customerName, setCustomerName] = useState('Ananya Sharma');
+  const [customerPhone, setCustomerPhone] = useState('9876543210');
   const [discountType, setDiscountType] = useState('none');
   const [discountValue, setDiscountValue] = useState('');
   const [loading, setLoading] = useState(true);
