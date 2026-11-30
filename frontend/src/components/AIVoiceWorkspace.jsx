@@ -12,6 +12,7 @@ import {
   Undo2,
   Trash2,
   Volume2,
+  VolumeX,
   HelpCircle,
 } from 'lucide-react';
 import {
@@ -25,51 +26,58 @@ import {
 import { voicePlayback, prepareTextForSpeech } from '../services/voicePlaybackController';
 
 const convertToWav = async (audioBlob) => {
-  const audioContext = new AudioContext();
-  const audioBuffer = await audioContext.decodeAudioData(
-    await audioBlob.arrayBuffer()
-  );
-
-  const sampleRate = audioBuffer.sampleRate;
-  const channelCount = 1;
-  const samples = audioBuffer.getChannelData(0);
-
-  const buffer = new ArrayBuffer(44 + samples.length * 2);
-  const view = new DataView(buffer);
-
-  const writeString = (offset, text) => {
-    for (let i = 0; i < text.length; i++) {
-      view.setUint8(offset + i, text.charCodeAt(i));
-    }
-  };
-
-  writeString(0, 'RIFF');
-  view.setUint32(4, 36 + samples.length * 2, true);
-  writeString(8, 'WAVE');
-  writeString(12, 'fmt ');
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, channelCount, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeString(36, 'data');
-  view.setUint32(40, samples.length * 2, true);
-
-  let offset = 44;
-  for (let i = 0; i < samples.length; i++) {
-    const sample = Math.max(-1, Math.min(1, samples[i]));
-    view.setInt16(
-      offset,
-      sample < 0 ? sample * 32768 : sample * 32767,
-      true
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return audioBlob;
+  const audioContext = new AudioContextClass();
+  try {
+    const audioBuffer = await audioContext.decodeAudioData(
+      await audioBlob.arrayBuffer()
     );
-    offset += 2;
-  }
 
-  await audioContext.close();
-  return new Blob([buffer], { type: 'audio/wav' });
+    const sampleRate = audioBuffer.sampleRate;
+    const channelCount = 1;
+    const samples = audioBuffer.getChannelData(0);
+
+    const buffer = new ArrayBuffer(44 + samples.length * 2);
+    const view = new DataView(buffer);
+
+    const writeString = (offset, text) => {
+      for (let i = 0; i < text.length; i++) {
+        view.setUint8(offset + i, text.charCodeAt(i));
+      }
+    };
+
+    writeString(0, 'RIFF');
+    view.setUint32(4, 36 + samples.length * 2, true);
+    writeString(8, 'WAVE');
+    writeString(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, channelCount, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeString(36, 'data');
+    view.setUint32(40, samples.length * 2, true);
+
+    let offset = 44;
+    for (let i = 0; i < samples.length; i++) {
+      const sample = Math.max(-1, Math.min(1, samples[i]));
+      view.setInt16(
+        offset,
+        sample < 0 ? sample * 32768 : sample * 32767,
+        true
+      );
+      offset += 2;
+    }
+
+    return new Blob([buffer], { type: 'audio/wav' });
+  } finally {
+    try {
+      await audioContext.close();
+    } catch (_) {}
+  }
 };
 
 const cleanTextForSpeech = (text) => {
@@ -101,6 +109,7 @@ function AIVoiceWorkspace({ onNavigate }) {
   const [aiResponse, setAiResponse] = useState('');
   const [error, setError] = useState('');
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isMuted, setIsMuted] = useState(voicePlayback.isMuted);
 
   const [pendingAction, setPendingAction] = useState(null);
   const [lastUndoableTxId, setLastUndoableTxId] = useState(null);
@@ -125,6 +134,7 @@ function AIVoiceWorkspace({ onNavigate }) {
   useEffect(() => {
     return voicePlayback.subscribe((s) => {
       setIsSpeaking(s.isSpeaking);
+      setIsMuted(s.isMuted);
     });
   }, []);
 
@@ -147,6 +157,10 @@ function AIVoiceWorkspace({ onNavigate }) {
   const handleSpeak = async (textOverride = '') => {
     const raw = textOverride || aiResponse;
     if (!raw) return;
+    if (isMuted) {
+      voicePlayback.setMuted(false);
+      setIsMuted(false);
+    }
     await voicePlayback.speak(raw, { lang: 'en' });
   };
 
@@ -368,8 +382,9 @@ function AIVoiceWorkspace({ onNavigate }) {
   const stopRecording = () => {
     if (recognitionRef.current) {
       try {
-        recognitionRef.current.stop();
+        recognitionRef.current.abort();
       } catch (_) {}
+      recognitionRef.current = null;
     }
     if (mediaRecorderRef.current && stage === 'recording') {
       mediaRecorderRef.current.stop();
@@ -696,12 +711,30 @@ function AIVoiceWorkspace({ onNavigate }) {
                   )}
                   <button
                     type="button"
-                    className="voice-mini-btn"
-                    onClick={() => handleSpeak(aiResponse)}
-                    disabled={isSpeaking}
+                    className={`voice-mini-btn ${isMuted ? 'muted' : ''}`}
+                    onClick={() => {
+                      const newMuted = voicePlayback.toggleMute();
+                      setIsMuted(newMuted);
+                    }}
+                    title={isMuted ? 'Unmute Audio' : 'Mute Audio'}
                   >
-                    <Volume2 size={14} />
-                    {isSpeaking ? 'Speaking…' : 'Speak'}
+                    {isMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+                    {isMuted ? 'Muted' : 'Mute'}
+                  </button>
+                  <button
+                    type="button"
+                    className={`voice-mini-btn ${isSpeaking ? 'speaking' : ''}`}
+                    onClick={() => {
+                      if (isSpeaking) {
+                        voicePlayback.stopAllAudio();
+                      } else {
+                        handleSpeak(aiResponse);
+                      }
+                    }}
+                    title={isSpeaking ? 'Click to stop speech' : 'Play aloud'}
+                  >
+                    {isSpeaking ? <Square size={14} /> : <Volume2 size={14} />}
+                    {isSpeaking ? 'Speaking… (Stop)' : 'Speak'}
                   </button>
                 </div>
               </div>

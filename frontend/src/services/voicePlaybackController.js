@@ -11,6 +11,27 @@ import { prepareTextForSpeech } from '../utils/speechSanitizer';
 
 export { prepareTextForSpeech };
 
+function base64ToBlob(base64Data, contentType = 'audio/mpeg') {
+  try {
+    const cleanB64 = base64Data.replace(/[\r\n\s]/g, '');
+    const byteCharacters = atob(cleanB64);
+    const sliceSize = 1024;
+    const byteArrays = [];
+    for (let offset = 0; offset < byteCharacters.length; offset += sliceSize) {
+      const slice = byteCharacters.slice(offset, offset + sliceSize);
+      const byteNumbers = new Uint8Array(slice.length);
+      for (let i = 0; i < slice.length; i++) {
+        byteNumbers[i] = slice.charCodeAt(i);
+      }
+      byteArrays.push(byteNumbers);
+    }
+    return new Blob(byteArrays, { type: contentType });
+  } catch (e) {
+    console.warn('[VoicePlayback] base64ToBlob failed:', e);
+    return null;
+  }
+}
+
 /**
  * Centralized Audio & Voice Lifecycle Manager
  */
@@ -218,35 +239,52 @@ class VoicePlaybackController {
       }
 
       if (ttsRes?.audioBase64 || ttsRes?.audio) {
-        const audioSource = ttsRes.audioBase64
-          ? `data:audio/wav;base64,${ttsRes.audioBase64}`
-          : `data:${ttsRes.contentType || 'audio/mpeg'};base64,${ttsRes.audio}`;
+        const rawAudio = ttsRes.audioBase64 || ttsRes.audio;
+        const mime = ttsRes.contentType || (ttsRes.audioBase64 ? 'audio/wav' : 'audio/mpeg');
+        const blob = base64ToBlob(rawAudio, mime);
+        const audioSource = blob ? URL.createObjectURL(blob) : `data:${mime};base64,${rawAudio}`;
 
-        const audio = new Audio(audioSource);
+        const audio = new Audio();
+        audio.src = audioSource;
+        audio.volume = 1.0;
+        audio.preload = 'auto';
         this.activeAudio = audio;
 
         const played = await new Promise((resolve) => {
-          audio.onended = () => {
+          let finished = false;
+          const cleanup = () => {
+            if (finished) return;
+            finished = true;
+            if (blob && audioSource.startsWith('blob:')) {
+              try { URL.revokeObjectURL(audioSource); } catch (_) {}
+            }
             if (this.activeAudio === audio) {
               this.activeAudio = null;
               this.isSpeaking = false;
               this.notify();
             }
+          };
+
+          audio.onended = () => {
+            cleanup();
             resolve(true);
           };
 
           audio.onerror = (e) => {
             console.warn('[VoicePlayback] Audio element error, falling back to Web Speech:', e);
-            if (this.activeAudio === audio) {
-              this.activeAudio = null;
-            }
+            cleanup();
             resolve(false);
           };
 
-          audio.play().catch((err) => {
-            console.warn('[VoicePlayback] Audio play rejected (autoplay policy), falling back:', err?.message);
-            resolve(false);
-          });
+          audio.play()
+            .then(() => {
+              // Playback started successfully
+            })
+            .catch((err) => {
+              console.warn('[VoicePlayback] Audio play rejected (autoplay policy), falling back:', err?.message);
+              cleanup();
+              resolve(false);
+            });
         });
 
         if (played) return true;
@@ -274,15 +312,19 @@ class VoicePlaybackController {
       return false;
     }
 
+    // If speech synthesis is actively speaking, cancel previous utterance
+    if (window.speechSynthesis.speaking) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch (_) {}
+    }
+
     // Unpause synthesis queue if Chromium put it in a paused/frozen state
     if (window.speechSynthesis.paused) {
       try {
         window.speechSynthesis.resume();
       } catch (_) {}
     }
-
-    // Give a brief 50ms pause before speaking so any prior asynchronous cancel dispatch has settled
-    await new Promise((r) => setTimeout(r, 50));
 
     if (!this.isSessionActive(sessionId) || this.isMuted) {
       this.isSpeaking = false;
@@ -339,20 +381,16 @@ class VoicePlaybackController {
         utterance.volume = 1.0;
 
         this.activeUtterance = utterance;
-        // Keep reference in window to prevent Chromium garbage collection bug
         window.__stocksaathi_active_utterance = utterance;
         this.isSpeaking = true;
         this.notify();
 
-        // Chromium long-text watchdog: resume speech every 8 seconds if browser pauses automatically
-        const watchdogInterval = setInterval(() => {
-          if (window.speechSynthesis.speaking && window.speechSynthesis.paused) {
-            try { window.speechSynthesis.resume(); } catch (_) {}
-          }
-        }, 8000);
-
+        let finished = false;
         const cleanup = () => {
+          if (finished) return;
+          finished = true;
           clearInterval(watchdogInterval);
+          clearTimeout(fallbackTimeout);
           if (this.activeUtterance === utterance) {
             this.activeUtterance = null;
             this.isSpeaking = false;
@@ -360,6 +398,21 @@ class VoicePlaybackController {
           }
           window.__stocksaathi_active_utterance = null;
         };
+
+        // Chromium long-text watchdog: resume speech every 3 seconds if browser pauses automatically
+        const watchdogInterval = setInterval(() => {
+          if (window.speechSynthesis.speaking && window.speechSynthesis.paused) {
+            try { window.speechSynthesis.resume(); } catch (_) {}
+          }
+        }, 3000);
+
+        // Fallback safety timeout based on text length (approx 15 words per 5 seconds, min 10s)
+        const estimatedSeconds = Math.max(10, Math.ceil(speechText.split(' ').length / 2));
+        const fallbackTimeout = setTimeout(() => {
+          console.warn('[VoicePlayback] SpeechSynthesis timeout reached, clearing state');
+          cleanup();
+          resolve(true);
+        }, estimatedSeconds * 1000);
 
         utterance.onend = () => {
           cleanup();
