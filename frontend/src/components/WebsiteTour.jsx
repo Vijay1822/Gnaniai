@@ -28,7 +28,7 @@ const TOUR_CONTENT = {
       icon: Store,
     },
     {
-      target: '[data-tour="nav-home"]',
+      target: '[data-tour="overview-metrics"]',
       title: 'Store Overview & Live Profits',
       desc: 'Your central command deck. Real-time stock valuation, daily cash/UPI sales, live net profit margins, and critical reorder alerts calculated directly from your database.',
       route: 'Overview',
@@ -36,7 +36,7 @@ const TOUR_CONTENT = {
       icon: LayoutDashboard,
     },
     {
-      target: '[data-tour="nav-stock"]',
+      target: '[data-tour="catalog-stats"]',
       title: 'My Stock & Reorder Intelligence',
       desc: 'Never run out of essential grains or oils. Track exact quantities, batches, expiry alerts, and immutable inventory transaction ledgers with zero guesswork.',
       route: 'Inventory Intelligence',
@@ -44,7 +44,7 @@ const TOUR_CONTENT = {
       icon: Package,
     },
     {
-      target: '[data-tour="nav-billing"]',
+      target: '[data-tour="pos-cart-panel"]',
       title: 'Fast POS & Customer Billing',
       desc: 'Serve counter customers in seconds! Build draft carts via voice or barcode, apply discounts, generate branded receipts, and accept seamless UPI QR or cash payments.',
       route: 'Sales & POS',
@@ -68,7 +68,7 @@ const TOUR_CONTENT = {
       icon: Mic,
     },
     {
-      target: '[data-tour="nav-khata"]',
+      target: '[data-tour="khata-metrics"]',
       title: 'Khata, Udhaar & Profit Guardian',
       desc: 'Record customer credit, track pending supplier payments, and let the AI detective catch price leaks or slow-moving dead stock before it hurts your cash flow.',
       route: 'Khata & Finance',
@@ -95,7 +95,7 @@ const TOUR_CONTENT = {
       icon: Store,
     },
     {
-      target: '[data-tour="nav-home"]',
+      target: '[data-tour="overview-metrics"]',
       title: 'दुकान डैशबोर्ड और लाइव मुनाफा',
       desc: 'आपकी दुकान का मुख्य कंट्रोल। कुल स्टॉक मूल्य, आज की बिक्री, वास्तविक मुनाफा और कम स्टॉक की सूचनाएं रीयल-टाइम में देखें।',
       route: 'Overview',
@@ -103,7 +103,7 @@ const TOUR_CONTENT = {
       icon: LayoutDashboard,
     },
     {
-      target: '[data-tour="nav-stock"]',
+      target: '[data-tour="catalog-stats"]',
       title: 'स्टॉक और रीऑर्डर जानकारी',
       desc: 'दाल, तेल या साबुन कभी खत्म न हो। सटीक मात्रा, एक्सपायरी अलर्ट और स्टॉक में बदलाव का पूरा रिकॉर्ड रखें।',
       route: 'Inventory Intelligence',
@@ -111,7 +111,7 @@ const TOUR_CONTENT = {
       icon: Package,
     },
     {
-      target: '[data-tour="nav-billing"]',
+      target: '[data-tour="pos-cart-panel"]',
       title: 'तेज़ बिलिंग और काउंटर बिक्री',
       desc: 'ग्राहकों को तुरंत बिल दें! बोलकर सामान जोड़ें या बारकोड स्कैन करें, नकद या UPI QR से तुरंत भुगतान स्वीकार करें।',
       route: 'Sales & POS',
@@ -135,7 +135,7 @@ const TOUR_CONTENT = {
       icon: Mic,
     },
     {
-      target: '[data-tour="nav-khata"]',
+      target: '[data-tour="khata-metrics"]',
       title: 'खाता, उधारी और मुनाफा सुरक्षा',
       desc: 'ग्राहकों का उधार, सप्लायर के बकाये और नुकसान कराने वाले धीमे बिकने वाले सामान की तुरंत पहचान करें।',
       route: 'Khata & Finance',
@@ -162,7 +162,7 @@ const TOUR_CONTENT = {
       icon: Store,
     },
     {
-      target: '[data-tour="nav-home"]',
+      target: '[data-tour="overview-metrics"]',
       title: 'షాప్ డ్యాష్‌బోర్డ్ & లాభాల వివరాలు',
       desc: 'మీ దుకాణం ప్రధాన సమాచారం. మొత్తం సరుకు విలువ, నేటి నగదు/UPI అమ్మకాలు, నికర లాభం మరియు రీ-ఆర్డర్ హెచ్చరికలు ఇక్కడే చూడండి.',
       route: 'Overview',
@@ -170,7 +170,7 @@ const TOUR_CONTENT = {
       icon: LayoutDashboard,
     },
     {
-      target: '[data-tour="nav-stock"]',
+      target: '[data-tour="catalog-stats"]',
       title: 'నా సరుకులు (ఇన్వెంటరీ)',
       desc: 'బియ్యం, పప్పు, నూనె సరుకులు అయిపోకముందే హెచ్చరికలు పొందండి. ప్రతి వస్తువు కచ్చితమైన నిల్వ మరియు లావాదేవీల రికార్డు.',
       route: 'Inventory Intelligence',
@@ -178,7 +178,7 @@ const TOUR_CONTENT = {
       icon: Package,
     },
     {
-      target: '[data-tour="nav-billing"]',
+      target: '[data-tour="pos-cart-panel"]',
       title: 'వేగవంతమైన కౌంటర్ బిల్లింగ్',
       desc: 'సెకన్లలో కస్టమర్ రసీదులు తయారు చేయండి. మాటలతోనే వస్తువులు చేర్చి, నగదు లేదా UPI QR ద్వారా చెల్లింపులు పొందండి.',
       route: 'Sales & POS',
@@ -202,7 +202,7 @@ const TOUR_CONTENT = {
       icon: Mic,
     },
     {
-      target: '[data-tour="nav-khata"]',
+      target: '[data-tour="khata-metrics"]',
       title: 'ఖాతా, ఉధార & లాభాల రక్షణ',
       desc: 'కస్టమర్ల బాకీలు, సప్లయర్స్ పేమెంట్స్ మరియు అమ్ముడుపోని సరుకులను పసిగట్టి మీ వ్యాపార లాభాలను పెంచుకోండి.',
       route: 'Khata & Finance',
@@ -244,64 +244,118 @@ export default function WebsiteTour({ isOpen, onClose, onNavigate }) {
       onNavigate(current.route);
     }
 
+    let active = true;
+    let pollCount = 0;
+    let pollInterval = null;
+
     const calculatePlacement = () => {
-      if (!current.target) {
+      if (!active) return;
+
+      if (!current?.target) {
         // Centered modal for finish step
         setTargetRect(null);
         setCardCoords({ isCenter: true });
         return;
       }
 
+      if (current.target === '[data-tour="brand-logo"]') {
+        const sb = document.querySelector('.sidebar');
+        if (sb && sb.scrollTop > 0) sb.scrollTop = 0;
+      }
+
       const el = document.querySelector(current.target);
       if (!el) {
-        setTargetRect(null);
-        setCardCoords({ isCenter: true });
+        pollCount++;
+        if (pollCount >= 10) {
+          setTargetRect(null);
+          setCardCoords({ isCenter: true });
+        }
         return;
       }
 
-      const rect = el.getBoundingClientRect();
-      setTargetRect({
-        top: Math.max(0, rect.top - 6),
-        left: Math.max(0, rect.left - 6),
-        width: rect.width + 12,
-        height: rect.height + 12,
-      });
-
+      // Check if element is in view; if partially hidden, scroll it into view
+      const initialRect = el.getBoundingClientRect();
       const winWidth = window.innerWidth;
       const winHeight = window.innerHeight;
-      const cardWidth = Math.min(420, winWidth - 32);
 
-      let top = null;
-      let left = null;
-      let bottom = null;
-      let right = null;
-
-      // Special case: Floating action button at bottom-right
-      if (current.target.includes('voice-fab')) {
-        bottom = 90;
-        right = 24;
-      } else if (rect.left < 280) {
-        // Sidebar element: place card to the right of sidebar
-        left = Math.min(rect.right + 20, winWidth - cardWidth - 20);
-        top = Math.max(20, Math.min(rect.top - 20, winHeight - 340));
-      } else if (rect.top > winHeight - 260) {
-        // Target is at bottom: place card above
-        bottom = Math.max(20, winHeight - rect.top + 16);
-        left = Math.max(16, Math.min(rect.left, winWidth - cardWidth - 16));
-      } else {
-        // Target is top/middle: place card below target
-        top = Math.min(rect.bottom + 16, winHeight - 320);
-        left = Math.max(16, Math.min(rect.left, winWidth - cardWidth - 16));
+      if (
+        initialRect.top < 0 ||
+        initialRect.bottom > winHeight ||
+        initialRect.left < 0 ||
+        initialRect.right > winWidth
+      ) {
+        try {
+          el.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'nearest' });
+        } catch (_) {}
       }
 
-      setCardCoords({ top, left, bottom, right, isCenter: false });
+      const rect = el.getBoundingClientRect();
+
+      // Ensure rect is valid and visible on screen
+      if (rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < winHeight) {
+        const pad = 8;
+        const top = Math.max(6, rect.top - pad);
+        const left = Math.max(6, rect.left - pad);
+        const width = Math.min(winWidth - left - 6, rect.width + pad * 2);
+        const height = Math.min(winHeight - top - 6, rect.height + pad * 2);
+
+        setTargetRect({ top, left, width, height });
+
+        const cardWidth = Math.min(440, winWidth - 32);
+        let cTop = null;
+        let cLeft = null;
+        let cBottom = null;
+        let cRight = null;
+
+        // Special case: Floating Voice Action Button
+        if (current.target.includes('voice-fab')) {
+          cBottom = 96;
+          cRight = 24;
+        } else if (rect.left < 280 && winWidth > 860) {
+          // Sidebar element on desktop: place card to right of sidebar
+          cLeft = Math.min(rect.right + 20, winWidth - cardWidth - 20);
+          cTop = Math.max(20, Math.min(rect.top - 20, winHeight - 360));
+        } else if (rect.bottom + 340 < winHeight) {
+          // Target in upper part of screen: place card below target
+          cTop = rect.bottom + 16;
+          cLeft = Math.max(16, Math.min(rect.left, winWidth - cardWidth - 16));
+        } else if (rect.top > 340) {
+          // Target in lower part of screen: place card above target
+          cBottom = winHeight - rect.top + 16;
+          cLeft = Math.max(16, Math.min(rect.left, winWidth - cardWidth - 16));
+        } else if (winWidth - rect.right > cardWidth + 24) {
+          // Place to right of target
+          cLeft = rect.right + 16;
+          cTop = Math.max(20, Math.min(rect.top, winHeight - 340));
+        } else if (rect.left > cardWidth + 24) {
+          // Place to left of target
+          cRight = winWidth - rect.left + 16;
+          cTop = Math.max(20, Math.min(rect.top, winHeight - 340));
+        } else {
+          // Fallback centered
+          setCardCoords({ isCenter: true });
+          return;
+        }
+
+        setCardCoords({ top: cTop, left: cLeft, bottom: cBottom, right: cRight, isCenter: false });
+      } else {
+        setTargetRect(null);
+        setCardCoords({ isCenter: true });
+      }
     };
 
-    const timer = setTimeout(calculatePlacement, 200);
+    // Calculate immediately and also poll every 200ms to handle route changes & async loads
+    calculatePlacement();
+    pollInterval = setInterval(calculatePlacement, 250);
+
     window.addEventListener('resize', calculatePlacement);
+    window.addEventListener('scroll', calculatePlacement, true);
+
     return () => {
-      clearTimeout(timer);
+      active = false;
+      if (pollInterval) clearInterval(pollInterval);
       window.removeEventListener('resize', calculatePlacement);
+      window.removeEventListener('scroll', calculatePlacement, true);
     };
   }, [isOpen, currentStep, current, onNavigate]);
 

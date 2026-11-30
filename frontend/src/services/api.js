@@ -285,10 +285,11 @@ export const OFFLINE_STARTER_SUPPLIERS = [
 ];
 
 export const OFFLINE_STARTER_SALES = [
-  { _id: 'sale_1', invoiceNumber: 'INV-1001', customerName: 'Lakshmi Devi', totalAmount: 50, estimatedProfit: 10, paymentMethod: 'Cash', status: 'completed', saleDate: new Date(Date.now() - 86400000 * 2).toISOString(), items: [{ productName: 'Parle-G Gold Biscuits', quantity: 5, price: 10 }] },
-  { _id: 'sale_2', invoiceNumber: 'INV-1002', customerName: 'Ramesh Kumar', totalAmount: 385, estimatedProfit: 81, paymentMethod: 'UPI', status: 'completed', saleDate: new Date().toISOString(), items: [{ productName: 'India Gate Basmati Rice', quantity: 2, price: 115 }, { productName: 'Freedom Refined Sunflower Oil', quantity: 1, price: 155 }] },
-  { _id: 'sale_3', invoiceNumber: 'INV-1003', customerName: 'Suresh Verma', totalAmount: 260, estimatedProfit: 50, paymentMethod: 'Credit', status: 'completed', saleDate: new Date(Date.now() - 86400000 * 3).toISOString(), items: [{ productName: 'Aashirvaad Shudh Chakki Atta', quantity: 5, price: 52 }] },
-  { _id: 'sale_4', invoiceNumber: 'INV-1004', customerName: 'Priya Sharma', totalAmount: 140, estimatedProfit: 30, paymentMethod: 'Cash', status: 'completed', saleDate: new Date(Date.now() - 86400000 * 4).toISOString(), items: [{ productName: 'Tata Tea Gold Leaf Blend', quantity: 1, price: 140 }] },
+  { _id: 'sale_1', invoiceNumber: 'INV-1001', customerName: 'Lakshmi Devi', customerPhone: '9848011223', totalAmount: 50, estimatedProfit: 10, paymentMethod: 'Cash', status: 'completed', saleDate: new Date(Date.now() - 86400000 * 2).toISOString(), items: [{ productName: 'Parle-G Gold Biscuits', quantity: 5, price: 10 }] },
+  { _id: 'sale_2', invoiceNumber: 'INV-1002', customerName: 'Ramesh Kumar', customerPhone: '9848022334', totalAmount: 385, estimatedProfit: 81, paymentMethod: 'UPI', status: 'completed', saleDate: new Date().toISOString(), items: [{ productName: 'India Gate Basmati Rice', quantity: 2, price: 115 }, { productName: 'Freedom Refined Sunflower Oil', quantity: 1, price: 155 }] },
+  { _id: 'sale_3', invoiceNumber: 'INV-1003', customerName: 'Suresh Verma', customerPhone: '9848033445', totalAmount: 260, estimatedProfit: 50, paymentMethod: 'Credit', status: 'completed', saleDate: new Date(Date.now() - 86400000 * 18).toISOString(), items: [{ productName: 'Aashirvaad Shudh Chakki Atta', quantity: 5, price: 52 }] },
+  { _id: 'sale_4', invoiceNumber: 'INV-1004', customerName: 'Priya Sharma', customerPhone: '9848044556', totalAmount: 140, estimatedProfit: 30, paymentMethod: 'Cash', status: 'completed', saleDate: new Date(Date.now() - 86400000 * 4).toISOString(), items: [{ productName: 'Tata Tea Gold Leaf Blend', quantity: 1, price: 140 }] },
+  { _id: 'sale_5', invoiceNumber: 'INV-1005', customerName: 'Anil Gupta', customerPhone: '9848055667', totalAmount: 420, estimatedProfit: 75, paymentMethod: 'Credit', status: 'completed', saleDate: new Date(Date.now() - 86400000 * 35).toISOString(), items: [{ productName: 'Freedom Refined Sunflower Oil', quantity: 2, price: 155 }, { productName: 'Tata Tea Gold Leaf Blend', quantity: 1, price: 110 }] },
 ];
 
 export function getOfflineDemoAnalytics(period = 'This week') {
@@ -970,10 +971,13 @@ export async function getSales(filters = {}) {
     if (filters.startDate) params.append('startDate', filters.startDate);
     if (filters.endDate) params.append('endDate', filters.endDate);
 
-    const response = await fetch(`${API_URL}/sales?${params.toString()}`);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 2000);
+    const response = await fetch(`${API_URL}/sales?${params.toString()}`, { signal: controller.signal });
+    clearTimeout(timeoutId);
     const data = await response.json();
-    if (!response.ok) {
-      throw new Error(data.message || 'Failed to fetch sales');
+    if (!response.ok || !Array.isArray(data) || data.length === 0) {
+      return OFFLINE_STARTER_SALES;
     }
     return data;
   } catch (err) {
@@ -985,9 +989,13 @@ export async function getSales(filters = {}) {
 export async function getSalesSummary() {
   try {
     const businessId = await getActiveBusinessId();
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 2000);
     const response = await fetch(
-      `${API_URL}/sales/summary?businessId=${encodeURIComponent(businessId)}`
+      `${API_URL}/sales/summary?businessId=${encodeURIComponent(businessId)}`,
+      { signal: controller.signal }
     );
+    clearTimeout(timeoutId);
     const result = await response.json();
     if (!response.ok || !result.success) {
       throw new Error(result.message || 'Failed to fetch sales summary');

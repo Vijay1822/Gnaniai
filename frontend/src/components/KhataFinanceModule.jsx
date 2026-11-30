@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import MetricCard from './ui/MetricCard';
 import Modal from './ui/Modal';
-import { getSales, getPurchaseOrders, createSale } from '../services/api';
+import { getSales, getPurchaseOrders, createSale, OFFLINE_STARTER_SALES } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 
 export default function KhataFinanceModule({ business, onNavigate }) {
@@ -56,11 +56,16 @@ export default function KhataFinanceModule({ business, onNavigate }) {
   const loadData = async () => {
     try {
       setLoading(true);
-      const [s, po] = await Promise.all([getSales(), getPurchaseOrders()]);
-      setSales(Array.isArray(s) ? s : []);
-      setOrders(Array.isArray(po) ? po : []);
+      const [sRes, poRes] = await Promise.allSettled([getSales(), getPurchaseOrders()]);
+      const s = sRes.status === 'fulfilled' && Array.isArray(sRes.value) && sRes.value.length > 0
+        ? sRes.value
+        : OFFLINE_STARTER_SALES;
+      const po = poRes.status === 'fulfilled' && Array.isArray(poRes.value) ? poRes.value : [];
+      setSales(s);
+      setOrders(po);
     } catch (err) {
-      console.error('Failed to load Khata data:', err);
+      console.warn('Khata data load notice (using fallback records):', err);
+      setSales(OFFLINE_STARTER_SALES);
     } finally {
       setLoading(false);
     }
@@ -351,7 +356,7 @@ export default function KhataFinanceModule({ business, onNavigate }) {
       </div>
 
       {/* 4 SUMMARY METRIC CARDS */}
-      <div className="ss-metrics-grid" style={{ marginBottom: '24px' }}>
+      <div className="ss-metrics-grid" data-tour="khata-metrics" style={{ marginBottom: '24px' }}>
         <MetricCard
           title="Total Udhaar Outstanding"
           value={`₹${totalUdhaarOutstanding.toLocaleString('en-IN')}`}

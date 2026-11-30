@@ -251,7 +251,7 @@ export default function DashboardOverview({
       </div>
 
       {/* SECTION B: CORE BUSINESS METRICS */}
-      <div className="ss-metrics-grid">
+      <div className="ss-metrics-grid" data-tour="overview-metrics">
         <MetricCard
           title="Gross Sales Revenue"
           value={`₹${(analytics.totalSalesRevenue || 0).toLocaleString('en-IN')}`}

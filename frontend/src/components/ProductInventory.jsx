@@ -720,7 +720,7 @@ export default function ProductInventory() {
         </div>
       ) : (
         <>
-          <div className="catalog-stats">
+          <div className="catalog-stats" data-tour="catalog-stats">
             <div className="catalog-stat">
               <span>Total products</span>
               <strong>{products.length}</strong>

@@ -584,7 +584,7 @@ function SalesPOS() {
           )}
         </div>
 
-        <div className="pos-cart-panel">
+        <div className="pos-cart-panel" data-tour="pos-cart-panel">
           <div className="pos-cart-heading">
             <div>
               <h3>
