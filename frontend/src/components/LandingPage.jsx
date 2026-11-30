@@ -1057,6 +1057,8 @@ export default function LandingPage({
               <img
                 src="/store-interior.jpg"
                 alt="Modern Organized Kirana Store Interior"
+                loading="lazy"
+                decoding="async"
                 style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
               />
               <div

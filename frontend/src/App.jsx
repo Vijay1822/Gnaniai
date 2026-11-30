@@ -37,21 +37,11 @@ import {
   ShieldCheck,
   Check,
 } from 'lucide-react';
-import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from 'recharts';
-
-import DashboardOverview from './components/DashboardOverview';
 import LandingPage from './components/LandingPage';
-import GlobalVoiceAssistant from './components/GlobalVoiceAssistant';
 
-// Lazy-load secondary modules to drastically speed up initial page load
+// Lazy-load all workspace modules so initial landing page download is tiny and loads instantly
+const DashboardOverview = lazy(() => import('./components/DashboardOverview'));
+const GlobalVoiceAssistant = lazy(() => import('./components/GlobalVoiceAssistant'));
 const ProductInventory = lazy(() => import('./components/ProductInventory'));
 const StockIntelligence = lazy(() => import('./components/StockIntelligence'));
 const SalesPOS = lazy(() => import('./components/SalesPOS'));
@@ -733,17 +723,41 @@ function Dashboard({
         )}
 
         {resolvedPage === 'Overview' ? (
-          <DashboardOverview
-            business={business}
-            dashboardData={dashboardData}
-            dashLoading={dashLoading}
-            period={period}
-            setPeriod={setPeriod}
-            onRefresh={refreshDashboard}
-            onNavigate={setActivePage}
-            onAskCopilot={(q) => sendCommand(q)}
-            onOpenVoice={() => setActivePage('AI Voice Workspace')}
-          />
+          <Suspense
+            fallback={
+              <div
+                className="ss-card"
+                style={{
+                  padding: '48px',
+                  textAlign: 'center',
+                  background: 'var(--ss-cream-100)',
+                  border: '1px solid var(--ss-cream-300)',
+                  margin: '24px',
+                }}
+              >
+                <RefreshCw
+                  size={24}
+                  className="animate-spin"
+                  style={{ margin: '0 auto 12px', color: 'var(--ss-forest-600)' }}
+                />
+                <div style={{ color: 'var(--ss-text-secondary)', fontSize: '13.5px' }}>
+                  Loading store dashboard...
+                </div>
+              </div>
+            }
+          >
+            <DashboardOverview
+              business={business}
+              dashboardData={dashboardData}
+              dashLoading={dashLoading}
+              period={period}
+              setPeriod={setPeriod}
+              onRefresh={refreshDashboard}
+              onNavigate={setActivePage}
+              onAskCopilot={(q) => sendCommand(q)}
+              onOpenVoice={() => setActivePage('AI Voice Workspace')}
+            />
+          </Suspense>
         ) : (
           <div className="workspace-page">
             <Suspense
@@ -1008,12 +1022,14 @@ function App() {
       </Suspense>
 
       {/* GLOBAL FLOATING AI VOICE ASSISTANT */}
-      <GlobalVoiceAssistant
-        activePage={activePage}
-        setActivePage={setActivePage}
-        onNavigate={(page) => setActivePage(page)}
-        onDataUpdated={refreshDashboard}
-      />
+      <Suspense fallback={null}>
+        <GlobalVoiceAssistant
+          activePage={activePage}
+          setActivePage={setActivePage}
+          onNavigate={(page) => setActivePage(page)}
+          onDataUpdated={refreshDashboard}
+        />
+      </Suspense>
     </div>
   );
 }
