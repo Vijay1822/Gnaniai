@@ -428,7 +428,37 @@ export function getOfflineDemoAnalytics(period = 'This week') {
  * Works across incognito windows, cleared localStorage, and fresh devices.
  */
 export async function ensureBusinessInitialized() {
-  if (cachedBusiness?._id && localStorage.getItem('businessId') === cachedBusiness._id) {
+  if (cachedBusiness?._id) {
+    if (!initPromise) {
+      initPromise = (async () => {
+        try {
+          let storedId = null;
+          try {
+            storedId = localStorage.getItem('businessId');
+          } catch {
+            storedId = null;
+          }
+          const query = storedId ? `?businessId=${encodeURIComponent(storedId)}` : '';
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 2000);
+          const response = await fetch(`${API_URL}/businesses/demo${query}`, {
+            signal: controller.signal,
+          });
+          clearTimeout(timeoutId);
+          const result = await response.json();
+          if (response.ok && result.success && result.data?._id) {
+            cachedBusiness = result.data;
+            try {
+              localStorage.setItem('businessId', result.data._id);
+            } catch (_) {}
+          }
+        } catch (_) {
+          // Keep existing cached data
+        } finally {
+          initPromise = null;
+        }
+      })();
+    }
     return cachedBusiness;
   }
 

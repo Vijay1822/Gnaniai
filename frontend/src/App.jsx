@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { motion } from 'framer-motion';
 import {
   LayoutDashboard,
@@ -47,30 +47,35 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 
-import ProductInventory from './components/ProductInventory';
-import StockIntelligence from './components/StockIntelligence';
-import SalesPOS from './components/SalesPOS';
-import SalesHistory from './components/SalesHistory';
-import BusinessDetective from './components/BusinessDetective';
-import AIVoiceWorkspace from './components/AIVoiceWorkspace';
-import SuppliersProcurement from './components/SuppliersProcurement';
 import DashboardOverview from './components/DashboardOverview';
-import DemandRadarModule from './components/DemandRadarModule';
-import WhatIfSimulatorModule from './components/WhatIfSimulatorModule';
-import KhataFinanceModule from './components/KhataFinanceModule';
-import StoreSettingsModule from './components/StoreSettingsModule';
-import BranchOperationsModule from './components/BranchOperationsModule';
+import LandingPage from './components/LandingPage';
+import GlobalVoiceAssistant from './components/GlobalVoiceAssistant';
+
+// Lazy-load secondary modules to drastically speed up initial page load
+const ProductInventory = lazy(() => import('./components/ProductInventory'));
+const StockIntelligence = lazy(() => import('./components/StockIntelligence'));
+const SalesPOS = lazy(() => import('./components/SalesPOS'));
+const SalesHistory = lazy(() => import('./components/SalesHistory'));
+const BusinessDetective = lazy(() => import('./components/BusinessDetective'));
+const AIVoiceWorkspace = lazy(() => import('./components/AIVoiceWorkspace'));
+const SuppliersProcurement = lazy(() => import('./components/SuppliersProcurement'));
+const DemandRadarModule = lazy(() => import('./components/DemandRadarModule'));
+const WhatIfSimulatorModule = lazy(() => import('./components/WhatIfSimulatorModule'));
+const KhataFinanceModule = lazy(() => import('./components/KhataFinanceModule'));
+const StoreSettingsModule = lazy(() => import('./components/StoreSettingsModule'));
+const BranchOperationsModule = lazy(() => import('./components/BranchOperationsModule'));
+const Login = lazy(() => import('./Login'));
+const Register = lazy(() => import('./Register'));
+const WebsiteTour = lazy(() => import('./components/WebsiteTour'));
+
 import {
   ensureBusinessInitialized,
   getDashboardAnalytics,
+  getOfflineDemoAnalytics,
+  FALLBACK_DEMO_BUSINESS,
   askBusinessCopilot,
   undoInventoryTransaction,
 } from './services/api';
-import Login from './Login';
-import Register from './Register';
-import LandingPage from './components/LandingPage';
-import GlobalVoiceAssistant from './components/GlobalVoiceAssistant';
-import WebsiteTour from './components/WebsiteTour';
 import { useAuth } from './context/AuthContext';
 import { useLanguage } from './context/LanguageContext';
 import './App.css';
@@ -741,41 +746,65 @@ function Dashboard({
           />
         ) : (
           <div className="workspace-page">
-            {resolvedPage === 'AI Voice Workspace' && (
-              <AIVoiceWorkspace onNavigate={setActivePage} />
-            )}
-            {resolvedPage === 'Business Detective' && (
-              <BusinessDetective onNavigate={setActivePage} />
-            )}
-            {resolvedPage === 'Inventory Intelligence' && (
-              <>
-                <ProductInventory />
-                <StockIntelligence onNavigate={setActivePage} />
-              </>
-            )}
-            {resolvedPage === 'Sales & POS' && (
-              <>
-                <SalesPOS />
-                <SalesHistory />
-              </>
-            )}
-            {resolvedPage === 'Suppliers & Procurement' && (
-              <SuppliersProcurement />
-            )}
-            {resolvedPage === 'Demand Radar' && (
-              <DemandRadarModule onNavigate={setActivePage} />
-            )}
-            {resolvedPage === 'What-If Simulator' && <WhatIfSimulatorModule />}
-            {resolvedPage === 'Khata & Finance' && (
-              <KhataFinanceModule business={business} onNavigate={setActivePage} />
-            )}
-            {resolvedPage === 'Branch Operations' && <BranchOperationsModule />}
-            {resolvedPage === 'Settings' && (
-              <StoreSettingsModule
-                business={business}
-                onBusinessUpdated={onBusinessUpdated}
-              />
-            )}
+            <Suspense
+              fallback={
+                <div
+                  className="ss-card"
+                  style={{
+                    padding: '48px',
+                    textAlign: 'center',
+                    background: 'var(--ss-cream-100)',
+                    border: '1px solid var(--ss-cream-300)',
+                    margin: '24px',
+                  }}
+                >
+                  <RefreshCw
+                    size={24}
+                    className="animate-spin"
+                    style={{ margin: '0 auto 12px', color: 'var(--ss-forest-600)' }}
+                  />
+                  <div style={{ color: 'var(--ss-text-secondary)', fontSize: '13.5px' }}>
+                    Loading workspace section...
+                  </div>
+                </div>
+              }
+            >
+              {resolvedPage === 'AI Voice Workspace' && (
+                <AIVoiceWorkspace onNavigate={setActivePage} />
+              )}
+              {resolvedPage === 'Business Detective' && (
+                <BusinessDetective onNavigate={setActivePage} />
+              )}
+              {resolvedPage === 'Inventory Intelligence' && (
+                <>
+                  <ProductInventory />
+                  <StockIntelligence onNavigate={setActivePage} />
+                </>
+              )}
+              {resolvedPage === 'Sales & POS' && (
+                <>
+                  <SalesPOS />
+                  <SalesHistory />
+                </>
+              )}
+              {resolvedPage === 'Suppliers & Procurement' && (
+                <SuppliersProcurement />
+              )}
+              {resolvedPage === 'Demand Radar' && (
+                <DemandRadarModule onNavigate={setActivePage} />
+              )}
+              {resolvedPage === 'What-If Simulator' && <WhatIfSimulatorModule />}
+              {resolvedPage === 'Khata & Finance' && (
+                <KhataFinanceModule business={business} onNavigate={setActivePage} />
+              )}
+              {resolvedPage === 'Branch Operations' && <BranchOperationsModule />}
+              {resolvedPage === 'Settings' && (
+                <StoreSettingsModule
+                  business={business}
+                  onBusinessUpdated={onBusinessUpdated}
+                />
+              )}
+            </Suspense>
           </div>
         )}
       </div>
@@ -794,9 +823,9 @@ function App() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [showTour, setShowTour] = useState(false);
 
-  const [business, setBusiness] = useState(null);
+  const [business, setBusiness] = useState(() => FALLBACK_DEMO_BUSINESS);
   const [initError, setInitError] = useState('');
-  const [dashboardData, setDashboardData] = useState(null);
+  const [dashboardData, setDashboardData] = useState(() => getOfflineDemoAnalytics('This week'));
   const [dashLoading, setDashLoading] = useState(false);
   const [period, setPeriod] = useState('This week');
 
@@ -894,27 +923,31 @@ function App() {
 
   if (view === 'login') {
     return (
-      <Login
-        onNavigateRegister={() => setView('register')}
-        onLoginSuccess={() => {
-          setView('workspace');
-          refreshDashboard();
-        }}
-        onExploreDemo={handleExploreDemo}
-      />
+      <Suspense fallback={<div className="ss-empty-state" style={{ padding: '60px' }}><div className="animate-spin ss-empty-desc">Loading...</div></div>}>
+        <Login
+          onNavigateRegister={() => setView('register')}
+          onLoginSuccess={() => {
+            setView('workspace');
+            refreshDashboard();
+          }}
+          onExploreDemo={handleExploreDemo}
+        />
+      </Suspense>
     );
   }
 
   if (view === 'register') {
     return (
-      <Register
-        onNavigateLogin={() => setView('login')}
-        onRegisterSuccess={() => {
-          setView('workspace');
-          refreshDashboard();
-        }}
-        onExploreDemo={handleExploreDemo}
-      />
+      <Suspense fallback={<div className="ss-empty-state" style={{ padding: '60px' }}><div className="animate-spin ss-empty-desc">Loading...</div></div>}>
+        <Register
+          onNavigateLogin={() => setView('login')}
+          onRegisterSuccess={() => {
+            setView('workspace');
+            refreshDashboard();
+          }}
+          onExploreDemo={handleExploreDemo}
+        />
+      </Suspense>
     );
   }
 
@@ -966,11 +999,13 @@ function App() {
       />
 
       {/* GUIDED WEBSITE TOUR */}
-      <WebsiteTour
-        isOpen={showTour}
-        onClose={() => setShowTour(false)}
-        onNavigate={(page) => setActivePage(page)}
-      />
+      <Suspense fallback={null}>
+        <WebsiteTour
+          isOpen={showTour}
+          onClose={() => setShowTour(false)}
+          onNavigate={(page) => setActivePage(page)}
+        />
+      </Suspense>
 
       {/* GLOBAL FLOATING AI VOICE ASSISTANT */}
       <GlobalVoiceAssistant
