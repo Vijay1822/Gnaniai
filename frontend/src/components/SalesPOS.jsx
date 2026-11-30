@@ -309,11 +309,21 @@ function SalesPOS() {
       };
 
       const result = await createSale(saleData);
-      setLastReceipt(result.sale);
+      const createdSale = result?.sale || result?.data || result || {};
+      const invNum = createdSale.invoiceNumber || `INV-${Math.floor(1000 + Math.random() * 9000)}`;
+      const totalPaid = Number(createdSale.totalAmount ?? saleData.totalAmount ?? 0);
+      setLastReceipt({
+        ...createdSale,
+        invoiceNumber: invNum,
+        totalAmount: totalPaid,
+        items: createdSale.items || saleData.items || [],
+        paymentMethod: createdSale.paymentMethod || paymentMethod,
+        customerName: createdSale.customerName || customerName || 'Walk-in Customer',
+        customerPhone: createdSale.customerPhone || customerPhone || '',
+        saleDate: createdSale.saleDate || new Date().toISOString(),
+      });
       setMessage(
-        `Bill ${result.sale.invoiceNumber} completed! Total: ₹${Number(
-          result.sale.totalAmount
-        ).toLocaleString('en-IN')} (${paymentMethod})`
+        `Bill ${invNum} completed! Total: ₹${totalPaid.toLocaleString('en-IN')} (${paymentMethod})`
       );
       setMessageType('success');
 

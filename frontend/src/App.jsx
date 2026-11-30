@@ -372,10 +372,10 @@ function Dashboard({
 
   useEffect(() => {
     const onKeyDown = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      // Ctrl + Shift + H or Cmd + Shift + H jumps directly to Home Dashboard
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'h') {
         e.preventDefault();
         setActivePage('Overview');
-        setTimeout(() => commandInputRef.current?.focus(), 50);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -519,7 +519,7 @@ function Dashboard({
             type="button"
             className="copilot-pill-btn"
             onClick={() => setActivePage('AI Voice Workspace')}
-            title="Open AI Co-Pilot (Ctrl+K)"
+            title="Open AI Co-Pilot"
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -701,8 +701,8 @@ function Dashboard({
                 <li>"Undo my last stock update"</li>
               </ul>
               <p style={{ marginTop: '10px' }}>
-                <strong>Shortcuts:</strong> Press <code>Ctrl + K</code> (or{' '}
-                <code>Cmd + K</code>) anytime to jump to the Business Co-Pilot.
+                <strong>Shortcuts:</strong> Press <code>Ctrl + Shift + H</code> (or{' '}
+                <code>Cmd + Shift + H</code>) anytime to jump to the Home Dashboard.
               </p>
             </div>
             <div className="catalog-form-actions">

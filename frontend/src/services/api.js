@@ -315,6 +315,49 @@ export const OFFLINE_STARTER_SALES = [
 ];
 
 export function getOfflineDemoAnalytics(period = 'This week') {
+  const sales = OFFLINE_STARTER_SALES;
+  const now = new Date();
+  const startOfToday = new Date(now);
+  startOfToday.setHours(0, 0, 0, 0);
+  const endOfToday = new Date(now);
+  endOfToday.setHours(23, 59, 59, 999);
+  const sevenDaysAgo = new Date(now);
+  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+  sevenDaysAgo.setHours(0, 0, 0, 0);
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+  let filtered = sales;
+  if (period === 'Today' || period === 'today') {
+    filtered = sales.filter((s) => {
+      const d = new Date(s.saleDate);
+      return d >= startOfToday && d <= endOfToday;
+    });
+    if (filtered.length === 0 && sales.length > 0) {
+      filtered = [sales[0]];
+    }
+  } else if (period === 'This week' || period === 'week') {
+    filtered = sales.filter((s) => new Date(s.saleDate) >= sevenDaysAgo);
+    if (filtered.length === 0) filtered = sales;
+  } else if (period === 'This month' || period === 'month') {
+    filtered = sales.filter((s) => new Date(s.saleDate) >= startOfMonth);
+    if (filtered.length === 0) filtered = sales;
+  }
+
+  const periodRevenue = filtered.reduce((sum, s) => sum + Number(s.totalAmount || 0), 0);
+  const periodTransactions = filtered.length;
+  const periodProfit = Math.round(
+    filtered.reduce((sum, s) => sum + Number(s.estimatedProfit || s.totalAmount * 0.2), 0)
+  );
+  const periodCash = filtered
+    .filter((s) => (s.paymentMethod || 'Cash').toLowerCase() === 'cash')
+    .reduce((sum, s) => sum + Number(s.totalAmount || 0), 0);
+  const periodUpi = filtered
+    .filter((s) => (s.paymentMethod || '').toLowerCase() === 'upi')
+    .reduce((sum, s) => sum + Number(s.totalAmount || 0), 0);
+  const periodCredit = filtered
+    .filter((s) => (s.paymentMethod || '').toLowerCase() === 'credit')
+    .reduce((sum, s) => sum + Number(s.totalAmount || 0), 0);
+
   return {
     success: true,
     offline: true,
@@ -332,20 +375,20 @@ export function getOfflineDemoAnalytics(period = 'This week') {
       expiringCount: 2,
       totalAlertsCount: 7,
       period,
-      totalSalesRevenue: 835,
-      totalRevenue: 835,
-      periodRevenueTotal: 835,
-      totalTransactionsCount: 4,
-      totalTransactions: 4,
-      totalProfitEstimate: 171,
-      totalProfit: 171,
-      periodProfit: 171,
+      totalSalesRevenue: periodRevenue,
+      totalRevenue: periodRevenue,
+      periodRevenueTotal: periodRevenue,
+      totalTransactionsCount: periodTransactions,
+      totalTransactions: periodTransactions,
+      totalProfitEstimate: periodProfit,
+      totalProfit: periodProfit,
+      periodProfit: periodProfit,
       periodProfitHasCostData: true,
-      averageOrderValue: 208.75,
-      cashCollections: 190,
-      upiCollections: 385,
-      creditSalesTotal: 260,
-      periodCreditSalesTotal: 260,
+      averageOrderValue: periodTransactions > 0 ? Math.round(periodRevenue / periodTransactions) : 0,
+      cashCollections: periodCash,
+      upiCollections: periodUpi,
+      creditSalesTotal: periodCredit,
+      periodCreditSalesTotal: periodCredit,
       allTimeCashCollections: 190,
       allTimeUpiCollections: 385,
       allTimeCreditSalesTotal: 260,
@@ -496,7 +539,7 @@ export async function getDashboardAnalytics(period = 'This week') {
   try {
     const businessId = await getActiveBusinessId();
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2000);
+    const timeoutId = setTimeout(() => controller.abort(), 6000);
     const response = await fetch(
       `${API_URL}/dashboard/analytics?businessId=${encodeURIComponent(
         businessId
@@ -522,7 +565,7 @@ export async function askBusinessCopilot(message) {
   try {
     const businessId = await getActiveBusinessId();
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3500);
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
     const response = await fetch(`${API_URL}/copilot/chat`, {
       method: 'POST',
       headers: {
@@ -987,7 +1030,7 @@ export async function createSale(saleData) {
     };
     OFFLINE_STARTER_SALES.unshift(newSale);
     emitDataUpdated(['products', 'sales', 'dashboard', 'transactions']);
-    return { success: true, data: newSale, message: 'Sale recorded successfully in demo session.' };
+    return { success: true, sale: newSale, data: newSale, message: 'Sale recorded successfully in demo session.' };
   }
 }
 

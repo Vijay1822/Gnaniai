@@ -112,6 +112,16 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+app.get('/api/ready', (req, res) => {
+  const isReady = mongoose.connection?.readyState === 1;
+  res.status(isReady ? 200 : 503).json({
+    ready: isReady,
+    status: isReady ? 'ready' : 'initializing',
+    database: isReady ? 'connected' : (mongoose.connection?.readyState === 2 ? 'connecting' : 'disconnected'),
+    last_db_error: getLastDbError ? getLastDbError() : null,
+  });
+});
+
 // Central error handler
 app.use((err, req, res, next) => {
   console.error('Unhandled API Error:', err);

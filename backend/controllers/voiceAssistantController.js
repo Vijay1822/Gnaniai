@@ -44,8 +44,6 @@ const FALLBACK_MODELS = Array.from(
       'qwen/qwen3.8-27b',
       'openai/gpt-oss-120b',
       'openai/gpt-oss-20b',
-      'llama-3.3-70b-versatile',
-      'llama-3.1-8b-instant',
     ].filter(Boolean)
   )
 );
@@ -1748,7 +1746,7 @@ exports.processVoiceQuery = async (req, res) => {
     }
 
     // 1. Handle active pending confirmation / clarification ONLY if user explicitly clicked Confirm/Cancel/Select OR answered yes/no/reason
-    if (pendingActionId && mongoose.Types.ObjectId.isValid(pendingActionId)) {
+    if (mongoose.connection?.readyState === 1 && pendingActionId && mongoose.Types.ObjectId.isValid(pendingActionId)) {
       const pending = await PendingAction.findOne({ _id: pendingActionId, businessId });
 
       if (pending && pending.status === 'awaiting_confirmation') {
@@ -1877,7 +1875,7 @@ exports.processVoiceQuery = async (req, res) => {
       products = [
         { _id: 'prod_1', name: 'Ashirvaad Atta', brand: 'Aashirvaad', sku: 'ATTA-001', barcode: '8901725123456', category: 'Staples', unit: 'kg', costPrice: 42, sellingPrice: 52, currentStock: 18, minimumStock: 15, targetStock: 50, aliases: ['atta', 'aashirvaad'] },
         { _id: 'prod_2', name: 'Basmati Rice', brand: 'India Gate', sku: 'RICE-001', barcode: '8901058000101', category: 'Staples', unit: 'kg', costPrice: 88, sellingPrice: 115, currentStock: 45, minimumStock: 15, targetStock: 60, aliases: ['rice', 'chawal'] },
-        { _id: 'prod_3', name: 'Tata Salt', brand: 'Tata', sku: 'SALT-001', barcode: '8901058000202', category: 'Staples', unit: 'packet', costPrice: 22, sellingPrice: 28, currentStock: 30, minimumStock: 10, targetStock: 40, aliases: ['salt', 'namak'] },
+        { _id: 'prod_3', name: 'Tata Salt', brand: 'Tata', sku: 'SALT-001', barcode: '8901058000202', category: 'Staples', unit: 'packet', costPrice: 22, sellingPrice: 28, currentStock: 50, minimumStock: 10, targetStock: 60, aliases: ['salt', 'namak'] },
         { _id: 'prod_4', name: 'Toor Dal', brand: 'Popular', sku: 'DAL-001', barcode: '8901058000303', category: 'Staples', unit: 'kg', costPrice: 140, sellingPrice: 168, currentStock: 25, minimumStock: 10, targetStock: 35, aliases: ['dal', 'tuvar dal'] },
         { _id: 'prod_5', name: 'Fortune Sunflower Oil', brand: 'Fortune', sku: 'OIL-001', barcode: '8901058000404', category: 'EdibleOil', unit: 'litre', costPrice: 130, sellingPrice: 155, currentStock: 22, minimumStock: 10, targetStock: 35, aliases: ['oil', 'tel'] },
         { _id: 'prod_6', name: 'Parle-G Gold Biscuits', brand: 'Parle', sku: 'PARLE-001', barcode: '8901719101010', category: 'Snacks', unit: 'packet', costPrice: 8, sellingPrice: 10, currentStock: 80, minimumStock: 20, targetStock: 100, aliases: ['biscuit', 'parle-g'] },
@@ -2013,11 +2011,25 @@ Rules:
         // If tool triggered an interactive clarification or confirmation checkpoint, persist & return immediately
         if (ctx.haltPendingCreate) {
           const { answer, ...pendingFields } = ctx.haltPendingCreate;
-          const pendingDoc = await PendingAction.create({
-            businessId: business._id,
-            originalTranscript: transcript,
-            ...pendingFields,
-          });
+          let pendingDoc = null;
+          if (mongoose.connection?.readyState === 1) {
+            try {
+              pendingDoc = await PendingAction.create({
+                businessId: business._id,
+                originalTranscript: transcript,
+                ...pendingFields,
+              });
+            } catch (pErr) {
+              console.warn('PendingAction create warning:', pErr.message);
+            }
+          }
+          if (!pendingDoc) {
+            pendingDoc = {
+              _id: new mongoose.Types.ObjectId().toString(),
+              status: pendingFields.status || 'awaiting_confirmation',
+              ...pendingFields,
+            };
+          }
           return res.json({
             success: true,
             status: pendingDoc.status,

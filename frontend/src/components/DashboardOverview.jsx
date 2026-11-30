@@ -148,7 +148,7 @@ export default function DashboardOverview({
             {greeting}, {business?.ownerName || 'Store Owner'}!
           </h1>
           <p>
-            Here is your live Kirana store snapshot for <strong>{business?.businessName || 'StockSaathi Store'}</strong>.
+            {t('dashboard.storeSnapshot') || 'Here is your live Kirana store snapshot for'} <strong>{business?.businessName || 'StockSaathi Store'}</strong>.
           </p>
         </div>
 
@@ -157,9 +157,9 @@ export default function DashboardOverview({
           {/* Period selector */}
           <div className="ss-tabs-nav" style={{ margin: 0 }}>
             {[
-              { id: 'Today', label: 'Today' },
-              { id: 'This week', label: 'Last 7 Days' },
-              { id: 'This month', label: 'This Month' },
+              { id: 'Today', label: t('dashboard.periodToday') || 'Today' },
+              { id: 'This week', label: t('dashboard.periodLast7Days') || 'Last 7 Days' },
+              { id: 'This month', label: t('dashboard.periodThisMonth') || 'This Month' },
             ].map((p) => (
               <button
                 key={p.id}
@@ -180,7 +180,7 @@ export default function DashboardOverview({
             title="Refresh database analytics"
           >
             <RefreshCw size={15} className={dashLoading ? 'animate-spin' : ''} />
-            <span>Refresh</span>
+            <span>{t('dashboard.refresh') || 'Refresh'}</span>
           </button>
 
           <button
@@ -189,7 +189,7 @@ export default function DashboardOverview({
             onClick={() => onNavigate('Sales & POS')}
           >
             <ShoppingCart size={15} />
-            <span>New Sale POS</span>
+            <span>{t('dashboard.newSalePOS') || 'New Sale POS'}</span>
           </button>
         </div>
       </div>
@@ -211,7 +211,7 @@ export default function DashboardOverview({
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Sparkles size={16} color="var(--ss-gold-600)" />
-          <strong style={{ fontSize: '13px', color: 'var(--ss-forest-700)' }}>Quick Store Shortcuts:</strong>
+          <strong style={{ fontSize: '13px', color: 'var(--ss-forest-700)' }}>{t('dashboard.quickShortcuts') || 'Quick Store Shortcuts:'}</strong>
         </div>
 
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -221,7 +221,7 @@ export default function DashboardOverview({
             onClick={() => onNavigate('Sales & POS')}
           >
             <ScanBarcode size={13} />
-            <span>Scan Barcode</span>
+            <span>{t('dashboard.scanBarcode') || 'Scan Barcode'}</span>
           </button>
           <button
             type="button"
@@ -229,7 +229,7 @@ export default function DashboardOverview({
             onClick={() => onNavigate('Inventory Intelligence')}
           >
             <Plus size={13} />
-            <span>Add Stock</span>
+            <span>{t('dashboard.addStockBtn') || 'Add Stock'}</span>
           </button>
           <button
             type="button"
@@ -237,7 +237,7 @@ export default function DashboardOverview({
             onClick={() => onNavigate('Suppliers & Procurement')}
           >
             <Truck size={13} />
-            <span>Create PO</span>
+            <span>{t('dashboard.createPO') || 'Create PO'}</span>
           </button>
           <button
             type="button"
@@ -245,7 +245,7 @@ export default function DashboardOverview({
             onClick={onOpenVoice}
           >
             <Mic size={13} />
-            <span>Speak Command</span>
+            <span>{t('dashboard.speakCommand') || 'Speak Command'}</span>
           </button>
         </div>
       </div>
@@ -253,40 +253,40 @@ export default function DashboardOverview({
       {/* SECTION B: CORE BUSINESS METRICS */}
       <div className="ss-metrics-grid" data-tour="overview-metrics">
         <MetricCard
-          title="Gross Sales Revenue"
+          title={t('dashboard.grossSales') || 'Gross Sales Revenue'}
           value={`₹${(analytics.totalSalesRevenue || 0).toLocaleString('en-IN')}`}
-          subtitle={`${analytics.totalTransactionsCount || 0} bills completed`}
+          subtitle={`${analytics.totalTransactionsCount || 0} ${t('dashboard.billsCompleted') || 'bills completed'}`}
           icon={ShoppingCart}
           color="forest"
           onClick={() => onNavigate('Sales & POS')}
         />
 
         <MetricCard
-          title="Net Profit (Estimated)"
+          title={t('dashboard.netProfit') || 'Net Profit (Estimated)'}
           value={`₹${(analytics.totalProfitEstimate || 0).toLocaleString('en-IN')}`}
-          subtitle="After wholesale COGS"
+          subtitle={t('dashboard.afterCOGS') || 'After wholesale COGS'}
           icon={TrendingUp}
           color="emerald"
           trend={`${analytics.totalSalesRevenue > 0 ? ((analytics.totalProfitEstimate / analytics.totalSalesRevenue) * 100).toFixed(1) : '0'}%`}
           trendDirection="up"
-          trendLabel="margin"
+          trendLabel={t('dashboard.margin') || 'margin'}
           onClick={() => onNavigate('Khata & Finance')}
         />
 
         <MetricCard
-          title="Customer Udhaar (Credit)"
+          title={t('dashboard.customerUdhaar') || 'Customer Udhaar (Credit)'}
           value={`₹${(analytics.creditSalesTotal || 0).toLocaleString('en-IN')}`}
-          subtitle="Pending collection"
+          subtitle={t('dashboard.pendingCollection') || 'Pending collection'}
           icon={Wallet}
           color="amber"
-          badge="Khata Due"
+          badge={t('dashboard.khataDue') || 'Khata Due'}
           onClick={() => onNavigate('Khata & Finance')}
         />
 
         <MetricCard
-          title="Inventory Cost Value"
+          title={t('dashboard.inventoryCost') || 'Inventory Cost Value'}
           value={`₹${(analytics.totalInventoryCostValue || 0).toLocaleString('en-IN')}`}
-          subtitle={`${analytics.totalProducts || 0} active catalog items`}
+          subtitle={`${analytics.totalProducts || 0} ${t('dashboard.activeCatalog') || 'active catalog items'}`}
           icon={Package}
           color="gold"
           onClick={() => onNavigate('Inventory Intelligence')}
@@ -300,7 +300,7 @@ export default function DashboardOverview({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
             <div>
               <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 750, color: 'var(--ss-text-primary)' }}>
-                Sales Revenue Activity
+                {t('dashboard.salesActivity') || 'Sales Revenue Activity'}
               </h3>
               <p style={{ margin: '2px 0 0', fontSize: '12.5px', color: 'var(--ss-text-secondary)' }}>
                 Recorded transactions across {period?.toLowerCase().includes('today') ? 'today' : period?.toLowerCase().includes('week') ? 'the past 7 days' : 'this month'}
@@ -349,7 +349,7 @@ export default function DashboardOverview({
         <div className="ss-card" style={{ padding: '22px' }}>
           <div style={{ marginBottom: '14px' }}>
             <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 750, color: 'var(--ss-text-primary)' }}>
-              Payment Methods
+              {t('dashboard.paymentSplit') || 'Payment Methods'}
             </h3>
             <p style={{ margin: '2px 0 0', fontSize: '12.5px', color: 'var(--ss-text-secondary)' }}>
               Cash vs UPI QR vs Khata breakdown
