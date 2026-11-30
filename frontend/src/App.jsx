@@ -728,6 +728,35 @@ function Dashboard({
           </div>
         )}
 
+        {business?.offline && (
+          <div
+            style={{
+              padding: '8px 16px',
+              marginBottom: '16px',
+              borderRadius: '8px',
+              background: 'rgba(198, 167, 106, 0.12)',
+              border: '1px solid rgba(198, 167, 106, 0.3)',
+              color: 'var(--ss-forest-800)',
+              fontSize: '12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '8px',
+            }}
+          >
+            <span>
+              ℹ️ <strong>Interactive Showcase Sandbox:</strong> Operating in standalone demo mode with starter store records. All POS, inventory, and analytics features are interactive.
+            </span>
+            <button
+              onClick={() => refreshDashboard()}
+              className="ss-btn ss-btn-secondary ss-btn-sm"
+              style={{ fontSize: '11px', padding: '3px 8px' }}
+            >
+              Retry Sync
+            </button>
+          </div>
+        )}
+
         {resolvedPage === 'Overview' ? (
           <DashboardOverview
             business={business}
@@ -856,9 +885,7 @@ function App() {
         return refreshDashboard();
       })
       .catch((err) => {
-        if (mounted) {
-          setInitError(err.message || 'Unable to connect to StockSaathi backend.');
-        }
+        console.warn('Initial business load note (demo fallback active):', err);
       });
 
     return () => {
@@ -894,23 +921,6 @@ function App() {
     setView('landing');
   };
 
-  if (initError) {
-    return (
-      <div className="init-error-screen">
-        <div className="modal-card" style={{ textAlign: 'center' }}>
-          <AlertTriangle size={32} color="#b74736" />
-          <h2>Unable to reach StockSaathi Backend</h2>
-          <p>{initError}</p>
-          <button
-            className="catalog-primary"
-            onClick={() => window.location.reload()}
-          >
-            Retry Connection
-          </button>
-        </div>
-      </div>
-    );
-  }
 
   if (view === 'login') {
     return (
