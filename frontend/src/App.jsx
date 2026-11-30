@@ -537,7 +537,6 @@ function Dashboard({
           >
             <Sparkles size={14} color="#C6A76A" />
             <span>AI Co-Pilot</span>
-            <kbd style={{ fontSize: '10px', padding: '1px 5px', borderRadius: '4px', background: 'rgba(0,0,0,0.06)', marginLeft: '2px' }}>Ctrl K</kbd>
           </button>
 
           {/* Multilingual Selector Pill */}
