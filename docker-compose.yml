@@ -31,7 +31,7 @@ services:
       - JWT_SECRET=${JWT_SECRET:-stocksaathi_default_eval_jwt_secret_2026}
       - GNANI_API_KEY=${GNANI_API_KEY:-}
       - GROQ_API_KEY=${GROQ_API_KEY:-}
-      - GROQ_MODEL=${GROQ_MODEL:-llama-3.3-70b-versatile}
+      - GROQ_MODEL=${GROQ_MODEL:-qwen/qwen3.8-27b}
       - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID:-}
     depends_on:
       mongo:

@@ -36,9 +36,18 @@ const groq = isGroqConfigured
       maxRetries: 0,
     })
   : null;
-const MODEL = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
+const MODEL = process.env.GROQ_MODEL || 'qwen/qwen3.8-27b';
 const FALLBACK_MODELS = Array.from(
-  new Set([MODEL, 'llama-3.1-8b-instant', 'mixtral-8x7b-32768'])
+  new Set(
+    [
+      process.env.GROQ_MODEL,
+      'qwen/qwen3.8-27b',
+      'openai/gpt-oss-120b',
+      'openai/gpt-oss-20b',
+      'llama-3.3-70b-versatile',
+      'llama-3.1-8b-instant',
+    ].filter(Boolean)
+  )
 );
 
 async function createGroqCompletionWithFallback(params) {
@@ -51,11 +60,15 @@ async function createGroqCompletionWithFallback(params) {
       });
       return { completion, usedModel: candidateModel };
     } catch (groqErr) {
-      const isRateLimit =
+      const isRetryable =
         groqErr?.status === 429 ||
-        String(groqErr?.message || '').includes('429') ||
-        String(groqErr?.message || '').includes('rate_limit');
-      if (isRateLimit) {
+        groqErr?.status === 404 ||
+        groqErr?.statusCode === 429 ||
+        groqErr?.statusCode === 404 ||
+        /model_not_found|does not exist|not have access|rate_limit|rate limit|quota|429|404/i.test(
+          groqErr?.message || ''
+        );
+      if (isRetryable) {
         lastRateErr = groqErr;
         continue;
       }
@@ -1696,13 +1709,20 @@ exports.processVoiceQuery = async (req, res) => {
       transcript || req.body.message || req.body.query || ''
     ).trim();
 
-    // Instant conversational greeting detection (0ms DB lag, works 100% offline)
-    if (/^(hi|hello|hey|namaste|vanakkam|namaskaram|good\s*(morning|afternoon|evening))/i.test(cleanTranscript.replace(/[.,!]/g, '').trim())) {
+    // Instant conversational greeting detection or empty / punctuation input (0ms DB/LLM lag)
+    if (
+      !cleanTranscript ||
+      /^[\s.,!?;:\-_/\\~`'"*^&%$#@+=\[\]{}()<>]+$/.test(cleanTranscript) ||
+      /^(hi|hello|hey|namaste|vanakkam|namaskaram|good\s*(morning|afternoon|evening))/i.test(
+        cleanTranscript.replace(/[.,!]/g, '').trim()
+      )
+    ) {
       return res.json({
         success: true,
         status: 'completed',
-        transcript: cleanTranscript,
-        answer: 'Namaste! StockSaathi AI Voice is ready. You can say "Add 5 kg of Ashirvaad atta", "We sold 2 packets of Parle-G", or ask "Which products are running low?".',
+        transcript: cleanTranscript || '.',
+        answer:
+          'Namaste! StockSaathi AI Voice is ready. You can say "Add 5 kg of Ashirvaad atta", "We sold 2 packets of Parle-G", or ask "Which products are running low?".',
         language: 'English',
       });
     }

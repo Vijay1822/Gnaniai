@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Business = require('../models/Business');
 const Supplier = require('../models/Supplier');
 const Product = require('../models/Product');
@@ -9,7 +10,28 @@ const PendingAction = require('../models/PendingAction');
 const DEMO_KEY = 'stocksaathi-public-demo';
 const LEGACY_DEMO_ID = '6aef46cc9d8afd132180a54d';
 
+const FALLBACK_DEMO_BIZ = {
+  _id: LEGACY_DEMO_ID,
+  demoKey: DEMO_KEY,
+  isDemo: true,
+  businessName: 'StockSaathi Kirana & Retail',
+  businessType: 'Kirana Store',
+  ownerName: 'Ramesh Kirana',
+  phone: '9876543210',
+  email: 'owner@stocksaathi.demo',
+  address: 'Madhapur Main Road, Hyderabad',
+  preferredLanguage: 'English',
+  currency: 'INR',
+  confirmationMode: 'risky_only',
+  allowNegativeStock: false,
+  lowStockAlertEnabled: true,
+  expiryAlertDays: 30,
+};
+
 async function ensureDemoBusiness() {
+  if (mongoose.connection?.readyState !== 1) {
+    return FALLBACK_DEMO_BIZ;
+  }
   // 1. Check by canonical demoKey
   let business = await Business.findOne({ demoKey: DEMO_KEY });
   if (business) return business;

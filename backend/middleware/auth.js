@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const firebaseAdmin = require('../config/firebaseAdmin');
 const User = require('../models/User');
 const Business = require('../models/Business');
@@ -56,9 +57,14 @@ const requireAuth = async (req, res, next) => {
       }
     }
 
-    let user = await User.findOne({ firebaseUid: decodedUid }).populate('businessId');
-    if (!user && decodedEmail) {
-      user = await User.findOne({ email: decodedEmail.toLowerCase() }).populate('businessId');
+    let user = null;
+    const isDbReady = mongoose.connection?.readyState === 1;
+
+    if (isDbReady) {
+      user = await User.findOne({ firebaseUid: decodedUid }).populate('businessId');
+      if (!user && decodedEmail) {
+        user = await User.findOne({ email: decodedEmail.toLowerCase() }).populate('businessId');
+      }
     }
 
     if (!user) {
@@ -66,21 +72,33 @@ const requireAuth = async (req, res, next) => {
       if (
         decodedUid === 'demo_user_stocksaathi' ||
         decodedEmail === 'demo@stocksaathi.local' ||
-        decodedPayload?.businessId
+        decodedPayload?.businessId ||
+        !isDbReady
       ) {
         const demoBiz = await ensureDemoBusiness();
-        const bId = decodedPayload?.businessId || demoBiz._id;
-        user = await User.findOneAndUpdate(
-          { firebaseUid: decodedUid || 'demo_user_stocksaathi' },
-          {
+        const bId = decodedPayload?.businessId || demoBiz?._id || '6aef46cc9d8afd132180a54d';
+        if (isDbReady) {
+          user = await User.findOneAndUpdate(
+            { firebaseUid: decodedUid || 'demo_user_stocksaathi' },
+            {
+              firebaseUid: decodedUid || 'demo_user_stocksaathi',
+              email: decodedEmail || 'demo@stocksaathi.local',
+              displayName: 'Store Owner',
+              role: 'owner',
+              businessId: bId,
+            },
+            { upsert: true, new: true }
+          ).populate('businessId');
+        } else {
+          user = {
+            _id: 'demo_user_stocksaathi',
             firebaseUid: decodedUid || 'demo_user_stocksaathi',
             email: decodedEmail || 'demo@stocksaathi.local',
             displayName: 'Store Owner',
             role: 'owner',
-            businessId: bId,
-          },
-          { upsert: true, new: true }
-        ).populate('businessId');
+            businessId: { _id: bId },
+          };
+        }
       }
     }
 
@@ -128,7 +146,7 @@ const optionalAuth = async (req, res, next) => {
         } catch (_) {}
       }
 
-      if (decodedUid) {
+      if (decodedUid && mongoose.connection?.readyState === 1) {
         const user = await User.findOne({ firebaseUid: decodedUid }).populate('businessId');
         if (user) {
           req.user = user;
@@ -141,15 +159,20 @@ const optionalAuth = async (req, res, next) => {
     // Fall back to x-business-id header or demo business
     const clientBizId = req.headers['x-business-id'] || req.query.businessId;
     if (clientBizId && clientBizId.match(/^[0-9a-fA-F]{24}$/)) {
-      const biz = await Business.findById(clientBizId);
-      if (biz) {
-        req.businessId = biz._id;
+      if (mongoose.connection?.readyState === 1) {
+        const biz = await Business.findById(clientBizId);
+        if (biz) {
+          req.businessId = biz._id;
+          return next();
+        }
+      } else {
+        req.businessId = clientBizId;
         return next();
       }
     }
 
     const demo = await ensureDemoBusiness();
-    req.businessId = demo._id;
+    req.businessId = demo?._id || '6aef46cc9d8afd132180a54d';
     next();
   } catch (err) {
     next();
