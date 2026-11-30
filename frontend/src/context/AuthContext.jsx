@@ -27,19 +27,25 @@ function formatAuthError(err) {
   if (code.includes('argument-error') || text.includes('argument-error')) {
     return 'Please enter both your email address and password to sign in.';
   }
+  if (
+    code.includes('operation-not-allowed') ||
+    text.includes('operation-not-allowed') ||
+    text.includes('password_login_disabled')
+  ) {
+    return 'Firebase Email/Password provider is currently disabled in your Firebase Console. Enable Email/Password in Firebase Console (Authentication > Sign-in method), or click below to enter with your Store Session.';
+  }
   if (code.includes('configuration-not-found') || text.includes('configuration-not-found')) {
     return 'Cloud authentication is not activated. You can enter instantly with your store session.';
-  }
-  if (code.includes('operation-not-allowed') || text.includes('operation-not-allowed')) {
-    return 'Email/Password sign-in is disabled. You can enter instantly with your store session.';
   }
   if (
     code.includes('user-not-found') ||
     code.includes('wrong-password') ||
     code.includes('invalid-credential') ||
-    text.includes('invalid-credential')
+    text.includes('invalid-credential') ||
+    text.includes('user not found') ||
+    text.includes('invalid credentials')
   ) {
-    return 'Invalid email or password. Please check your credentials or register a new store account.';
+    return 'Invalid email or password. If you are new, click "Register" below to create your store account.';
   }
   if (code.includes('email-already-in-use') || text.includes('email-already-in-use')) {
     return 'This email address is already registered. Please sign in instead.';
@@ -157,7 +163,7 @@ export function AuthProvider({ children }) {
             setBusiness(directRes.business);
             return { success: true, user: directRes.user, business: directRes.business, fallbackUsed: true };
           } catch (directErr) {
-            throw fbErr?.code ? fbErr : directErr;
+            throw directErr?.message ? directErr : (fbErr?.code ? fbErr : directErr);
           }
         }
       } else {
