@@ -20,18 +20,31 @@ import {
   clearApiAuthSession,
 } from '../services/api';
 
-function formatAuthError(err) {
+function formatAuthError(err, context = '') {
   const code = (err?.code || '').toLowerCase();
   const text = (err?.message || '').toLowerCase();
 
   if (code.includes('argument-error') || text.includes('argument-error')) {
     return 'Please enter both your email address and password to sign in.';
   }
+  if (code.includes('unauthorized-domain') || text.includes('unauthorized-domain')) {
+    const currentHost = typeof window !== 'undefined' ? window.location.hostname : 'your Vercel domain';
+    return `Domain "${currentHost}" is not authorized in Firebase. Add "${currentHost}" in Firebase Console (Authentication > Settings > Authorized domains).`;
+  }
+  if (code.includes('popup-blocked') || text.includes('popup-blocked')) {
+    return 'Google Sign-in popup was blocked by your browser. Please allow popups for this site and try again.';
+  }
+  if (code.includes('popup-closed-by-user')) {
+    return 'Google Sign-in was cancelled.';
+  }
   if (
     code.includes('operation-not-allowed') ||
     text.includes('operation-not-allowed') ||
     text.includes('password_login_disabled')
   ) {
+    if (context === 'google') {
+      return 'Google provider is not enabled in Firebase Console. Go to Authentication > Sign-in method > Google, turn on Enable, select a Project support email, and click Save.';
+    }
     return 'Firebase Email/Password provider is currently disabled in your Firebase Console. Enable Email/Password in Firebase Console (Authentication > Sign-in method), or click below to enter with your Store Session.';
   }
   if (code.includes('configuration-not-found') || text.includes('configuration-not-found')) {
@@ -55,9 +68,6 @@ function formatAuthError(err) {
   }
   if (code.includes('invalid-email') || text.includes('invalid-email')) {
     return 'Please enter a valid email address.';
-  }
-  if (code.includes('popup-closed-by-user')) {
-    return 'Google Sign-in was cancelled.';
   }
   return err.message || 'Authentication failed. Please try again.';
 }
@@ -173,7 +183,7 @@ export function AuthProvider({ children }) {
         return { success: true, user: directRes.user, business: directRes.business };
       }
     } catch (err) {
-      const msg = formatAuthError(err);
+      const msg = formatAuthError(err, 'google');
       setAuthError(msg);
       throw new Error(msg);
     }
@@ -230,7 +240,7 @@ export function AuthProvider({ children }) {
         return { success: true, user: directRes.user, business: directRes.business };
       }
     } catch (err) {
-      const msg = formatAuthError(err);
+      const msg = formatAuthError(err, 'google');
       setAuthError(msg);
       throw new Error(msg);
     }
@@ -314,7 +324,7 @@ export function AuthProvider({ children }) {
         setBusiness(activeBiz);
         return { success: true, user: mockGoogleUser, business: activeBiz };
       }
-      const msg = formatAuthError(err);
+      const msg = formatAuthError(err, 'google');
       setAuthError(msg);
       throw new Error(msg);
     }
