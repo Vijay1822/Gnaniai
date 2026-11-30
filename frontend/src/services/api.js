@@ -1086,23 +1086,33 @@ export async function createSale(saleData) {
     return data;
   } catch (err) {
     console.warn('Backend sale notice (demo session sale recording):', err.message);
-    const calculatedTotal = Number(
-      saleData.totalAmount !== undefined && Number(saleData.totalAmount) > 0
-        ? saleData.totalAmount
-        : (saleData.items || []).reduce((sum, i) => sum + (Number(i.price || 0) * Number(i.quantity || 1)), 0)
-    );
     const enrichedItems = (saleData.items || []).map((i) => {
-      const price = Number(i.price || 0);
+      let price = Number(i.price || 0);
+      if (price <= 0) {
+        const prod = OFFLINE_STARTER_PRODUCTS.find(
+          (p) => String(p._id) === String(i.productId) || p.name.toLowerCase() === (i.productName || i.name || '').toLowerCase()
+        );
+        price = Number(prod?.sellingPrice || 40);
+        if (price <= 0) price = 40;
+      }
       const quantity = Number(i.quantity || 1);
+      const subtotal = Math.round(price * quantity * 100) / 100;
       return {
         ...i,
         productName: i.productName || i.name || 'Store Item',
         price,
         quantity,
         unit: i.unit || 'unit',
-        subtotal: Number(i.subtotal ?? (price * quantity)),
+        subtotal,
       };
     });
+
+    const sumItems = enrichedItems.reduce((sum, i) => sum + i.subtotal, 0);
+    const calculatedTotal = Number(
+      saleData.totalAmount !== undefined && Number(saleData.totalAmount) > 0
+        ? saleData.totalAmount
+        : sumItems
+    );
     const newSale = {
       _id: `sale_${Date.now()}`,
       invoiceNumber: `INV-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -1110,7 +1120,7 @@ export async function createSale(saleData) {
       customerPhone: saleData.customerPhone || '',
       paymentMethod: saleData.paymentMethod || 'Cash',
       items: enrichedItems,
-      subtotal: calculatedTotal,
+      subtotal: sumItems,
       totalAmount: calculatedTotal,
       discountAmount: Number(saleData.discountAmount || 0),
       estimatedProfit: Math.round(calculatedTotal * 0.2),

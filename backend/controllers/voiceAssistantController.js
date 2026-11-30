@@ -1170,6 +1170,14 @@ const TOOL_HANDLERS = {
       };
     }
 
+    if (!resolved.resolvedItems || resolved.resolvedItems.length === 0) {
+      return {
+        notFound: true,
+        answer: `No product named "${args.productName || 'that'}" was found in your catalog.`,
+        message: `No product named "${args.productName || 'that'}" was found in your catalog.`,
+      };
+    }
+
     const first = resolved.resolvedItems[0];
     if (actionType === 'stock_remove' && !args.reason) {
       ctx.haltPendingCreate = {
@@ -1232,6 +1240,14 @@ const TOOL_HANDLERS = {
     if (resolved.notFoundProductName) {
       return { notFound: true, message: `No product named "${resolved.notFoundProductName}" found.` };
     }
+    if (!resolved.resolvedItems || resolved.resolvedItems.length === 0) {
+      return {
+        notFound: true,
+        answer: `No product named "${args.productName || 'that'}" was found in your catalog.`,
+        message: `No product named "${args.productName || 'that'}" was found in your catalog.`,
+      };
+    }
+
     const first = resolved.resolvedItems[0];
     ctx.haltPendingCreate = {
       actionType: 'delete_product',
@@ -1310,9 +1326,12 @@ const TOOL_HANDLERS = {
   },
 
   async create_purchase_order(args, ctx) {
+    const rawItems = Array.isArray(args.items) && args.items.length > 0
+      ? args.items
+      : (args.productName ? [{ productName: args.productName, quantity: args.quantity, unit: args.unit }] : []);
     const resolved = resolveItemOrHalt(
       ctx.products,
-      args.items || [],
+      rawItems,
       ctx,
       'create_purchase_order',
       { supplierName: args.supplierName || null }
@@ -1321,7 +1340,16 @@ const TOOL_HANDLERS = {
     if (resolved.notFoundProductName) {
       return {
         notFound: true,
+        answer: `Product "${resolved.notFoundProductName}" does not exist in inventory yet. Add it first before ordering.`,
         message: `Product "${resolved.notFoundProductName}" does not exist in inventory yet. Add it first before ordering.`,
+      };
+    }
+
+    if (!resolved.resolvedItems || resolved.resolvedItems.length === 0) {
+      return {
+        notFound: true,
+        answer: `Could not resolve product for purchase order. Please specify the product name and quantity.`,
+        message: `Could not resolve product for purchase order.`,
       };
     }
 
@@ -1335,7 +1363,7 @@ const TOOL_HANDLERS = {
 
     const totalQty = resolved.resolvedItems.reduce((s, x) => s + x.convertedQuantity, 0);
     const firstProd = ctx.products.find(
-      (p) => String(p._id) === String(resolved.resolvedItems[0].productId)
+      (p) => String(p._id) === String(resolved.resolvedItems[0]?.productId)
     );
     if (isActionRisky('create_purchase_order', firstProd, totalQty, ctx.business)) {
       const itemsText = resolved.resolvedItems

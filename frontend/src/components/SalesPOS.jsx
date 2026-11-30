@@ -128,11 +128,22 @@ function SalesPOS({ business }) {
             (c) => String(c.productId) === pId || (itNameLower && String(c.name || '').toLowerCase().trim() === itNameLower)
           );
 
+          // Find matching catalog product if price is missing or 0
+          const catalogProd = products.find(
+            (p) => String(p._id) === pId || String(p.name || '').toLowerCase().trim() === itNameLower
+          );
+          const catalogPrice = Number(catalogProd?.sellingPrice ?? catalogProd?.price ?? 40);
+          const safePrice = Number(it.price) > 0 ? Number(it.price) : (catalogPrice > 0 ? catalogPrice : 40);
+
           if (existingIdx >= 0) {
             if (it.action === 'remove') {
               nextCart.splice(existingIdx, 1);
             } else if (it.action === 'update') {
-              const updatedPrice = Number(it.price || nextCart[existingIdx].price || 0);
+              const updatedPrice = Number(it.price) > 0
+                ? Number(it.price)
+                : Number(nextCart[existingIdx].price) > 0
+                ? Number(nextCart[existingIdx].price)
+                : safePrice;
               const updatedQty = Number(it.quantity || 1);
               nextCart[existingIdx] = {
                 ...nextCart[existingIdx],
@@ -141,7 +152,11 @@ function SalesPOS({ business }) {
                 subtotal: calculateLineTotal(updatedQty, updatedPrice),
               };
             } else {
-              const updatedPrice = Number(it.price || nextCart[existingIdx].price || 0);
+              const updatedPrice = Number(it.price) > 0
+                ? Number(it.price)
+                : Number(nextCart[existingIdx].price) > 0
+                ? Number(nextCart[existingIdx].price)
+                : safePrice;
               const updatedQty = Number(nextCart[existingIdx].quantity || 0) + Number(it.quantity || 1);
               nextCart[existingIdx] = {
                 ...nextCart[existingIdx],
@@ -151,17 +166,16 @@ function SalesPOS({ business }) {
               };
             }
           } else if (it.action !== 'remove') {
-            const itemPrice = Number(it.price || 0);
             const itemQty = Number(it.quantity || 1);
             nextCart.push({
-              productId: it.productId,
-              name: it.name,
-              price: itemPrice,
-              unit: it.unit || 'unit',
-              availableStock: it.currentStock !== undefined ? it.currentStock : 999,
+              productId: it.productId || `prod_${Date.now()}`,
+              name: it.name || catalogProd?.name || 'Store Item',
+              price: safePrice,
+              unit: it.unit || catalogProd?.unit || 'unit',
+              availableStock: it.currentStock !== undefined ? it.currentStock : (catalogProd?.currentStock ?? 999),
               quantity: itemQty,
-              subtotal: calculateLineTotal(itemQty, itemPrice),
-              image: it.image || undefined,
+              subtotal: calculateLineTotal(itemQty, safePrice),
+              image: it.image || catalogProd?.image || undefined,
             });
           }
         }
@@ -357,7 +371,12 @@ function SalesPOS({ business }) {
 
     try {
       const enrichedCartItems = cart.map((item) => {
-        const itemP = Number(item.price || 0);
+        let itemP = Number(item.price || 0);
+        if (itemP <= 0) {
+          const match = products.find((p) => p._id === item.productId || p.name === item.name);
+          itemP = Number(match?.sellingPrice ?? match?.price ?? 40);
+          if (itemP <= 0) itemP = 40;
+        }
         const itemQ = Number(item.quantity || 1);
         return {
           productId: item.productId,
@@ -366,14 +385,18 @@ function SalesPOS({ business }) {
           price: itemP,
           unit: item.unit || 'unit',
           quantity: itemQ,
-          subtotal: itemP * itemQ,
+          subtotal: calculateLineTotal(itemQ, itemP),
         };
       });
 
+      const recalculatedSubtotal = enrichedCartItems.reduce((s, x) => s + x.subtotal, 0);
+      const effectiveSubtotal = subtotal > 0 ? subtotal : recalculatedSubtotal;
+      const effectiveTotal = totalAmount > 0 ? totalAmount : recalculatedSubtotal;
+
       const saleData = {
         items: enrichedCartItems,
-        subtotal,
-        totalAmount,
+        subtotal: effectiveSubtotal,
+        totalAmount: effectiveTotal,
         discountType,
         discountValue: Number(discountValue) || 0,
         discountAmount,
@@ -389,26 +412,53 @@ function SalesPOS({ business }) {
       const result = await createSale(saleData);
       const createdSale = result?.sale || result?.data || result || {};
       const invNum = createdSale.invoiceNumber || `INV-${Math.floor(1000 + Math.random() * 9000)}`;
-      const totalPaid = Number(createdSale.totalAmount ?? saleData.totalAmount ?? totalAmount ?? 0);
 
       const receiptItems = (createdSale.items && createdSale.items.length > 0 ? createdSale.items : enrichedCartItems).map((i) => {
-        const itemPrice = Number(i.price || 0) || Number(i.subtotal ? i.subtotal / (i.quantity || 1) : 40);
         const itemQty = Number(i.quantity || 1);
+        let itemPrice = Number(i.price || 0);
+        if (itemPrice <= 0) {
+          itemPrice = Number(i.subtotal ? i.subtotal / itemQty : 0);
+        }
+        if (itemPrice <= 0) {
+          const match = products.find((p) => p._id === i.productId || p.name === (i.productName || i.name));
+          itemPrice = Number(match?.sellingPrice ?? match?.price ?? 40);
+          if (itemPrice <= 0) itemPrice = 40;
+        }
+        const lineTotal = Number(i.subtotal) > 0 ? Number(i.subtotal) : calculateLineTotal(itemQty, itemPrice);
         return {
           ...i,
           productName: i.productName || i.name || 'Store Item',
           price: itemPrice,
           quantity: itemQty,
           unit: i.unit || 'unit',
-          subtotal: Number(i.subtotal || itemPrice * itemQty),
+          subtotal: lineTotal,
         };
       });
+
+      const itemsTotalSum = receiptItems.reduce((sum, item) => sum + item.subtotal, 0);
+      const totalPaid = Number(
+        (createdSale.totalAmount && Number(createdSale.totalAmount) > 0)
+          ? createdSale.totalAmount
+          : (saleData.totalAmount && Number(saleData.totalAmount) > 0)
+          ? saleData.totalAmount
+          : (effectiveTotal && Number(effectiveTotal) > 0)
+          ? effectiveTotal
+          : itemsTotalSum
+      );
 
       setLastReceipt({
         ...createdSale,
         invoiceNumber: invNum,
         totalAmount: totalPaid,
-        subtotal: Number(createdSale.subtotal ?? saleData.subtotal ?? subtotal ?? totalPaid),
+        subtotal: Number(
+          (createdSale.subtotal && Number(createdSale.subtotal) > 0)
+            ? createdSale.subtotal
+            : (saleData.subtotal && Number(saleData.subtotal) > 0)
+            ? saleData.subtotal
+            : (effectiveSubtotal && Number(effectiveSubtotal) > 0)
+            ? effectiveSubtotal
+            : totalPaid
+        ),
         discountAmount: Number(createdSale.discountAmount ?? discountAmount ?? 0),
         items: receiptItems,
         paymentMethod: createdSale.paymentMethod || paymentMethod,
