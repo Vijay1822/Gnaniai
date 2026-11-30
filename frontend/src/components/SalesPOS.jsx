@@ -202,8 +202,9 @@ function SalesPOS({ business }) {
       }
 
       const defaultQty = Math.min(1, product.currentStock);
-      const itemPrice = Number(product.sellingPrice ?? product.price ?? product.mrp ?? 0);
-      const itemCost = Number(product.costPrice ?? product.purchasePrice ?? 0);
+      const rawPrice = Number(product.sellingPrice ?? product.price ?? product.mrp ?? 0);
+      const itemPrice = rawPrice > 0 ? rawPrice : 40;
+      const itemCost = Number(product.costPrice ?? product.purchasePrice ?? Math.round(itemPrice * 0.8));
       return [
         ...currentCart,
         {
@@ -219,6 +220,20 @@ function SalesPOS({ business }) {
         },
       ];
     });
+  };
+
+  const setItemPrice = (productId, nextPriceRaw) => {
+    const nextPrice = Math.max(0, Number(nextPriceRaw) || 0);
+    setCart((currentCart) =>
+      currentCart.map((item) => {
+        if (item.productId !== productId) return item;
+        return {
+          ...item,
+          price: nextPrice,
+          subtotal: Number(item.quantity || 1) * nextPrice,
+        };
+      })
+    );
   };
 
   const setItemQuantity = (productId, nextQtyRaw) => {
@@ -295,6 +310,12 @@ function SalesPOS({ business }) {
       return;
     }
 
+    if (totalAmount <= 0) {
+      setMessage('Total bill amount is ₹0. Please ensure items have a valid selling price.');
+      setMessageType('error');
+      return;
+    }
+
     if (paymentMethod === 'Credit' && !customerName.trim()) {
       setMessage('Customer name is required for Credit / Udhaar sales.');
       setMessageType('error');
@@ -340,14 +361,18 @@ function SalesPOS({ business }) {
       const invNum = createdSale.invoiceNumber || `INV-${Math.floor(1000 + Math.random() * 9000)}`;
       const totalPaid = Number(createdSale.totalAmount ?? saleData.totalAmount ?? totalAmount ?? 0);
 
-      const receiptItems = (createdSale.items && createdSale.items.length > 0 ? createdSale.items : enrichedCartItems).map((i) => ({
-        ...i,
-        productName: i.productName || i.name || 'Store Item',
-        price: Number(i.price || 0),
-        quantity: Number(i.quantity || 1),
-        unit: i.unit || 'unit',
-        subtotal: Number(i.subtotal ?? (Number(i.price || 0) * Number(i.quantity || 1))),
-      }));
+      const receiptItems = (createdSale.items && createdSale.items.length > 0 ? createdSale.items : enrichedCartItems).map((i) => {
+        const itemPrice = Number(i.price || 0) || Number(i.subtotal ? i.subtotal / (i.quantity || 1) : 40);
+        const itemQty = Number(i.quantity || 1);
+        return {
+          ...i,
+          productName: i.productName || i.name || 'Store Item',
+          price: itemPrice,
+          quantity: itemQty,
+          unit: i.unit || 'unit',
+          subtotal: Number(i.subtotal || itemPrice * itemQty),
+        };
+      });
 
       setLastReceipt({
         ...createdSale,
@@ -467,16 +492,22 @@ function SalesPOS({ business }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {lastReceipt.items.map((item, idx) => (
-                    <tr key={idx}>
-                      <td>{item.productName}</td>
-                      <td>
-                        {item.quantity} {item.unit}
-                      </td>
-                      <td>₹{item.price}</td>
-                      <td>₹{Number(item.subtotal || (item.price * item.quantity) || 0).toLocaleString('en-IN')}</td>
-                    </tr>
-                  ))}
+                  {lastReceipt.items.map((item, idx) => {
+                    const price = Number(item.price || 0);
+                    const lineTotal = Number(item.subtotal || price * (item.quantity || 1));
+                    return (
+                      <tr key={idx}>
+                        <td style={{ fontWeight: 600, color: 'var(--ss-forest-900)' }}>
+                          {item.productName || item.name || 'Store Item'}
+                        </td>
+                        <td>
+                          {item.quantity} {item.unit || 'unit'}
+                        </td>
+                        <td>₹{price.toLocaleString('en-IN')}</td>
+                        <td style={{ fontWeight: 700 }}>₹{lineTotal.toLocaleString('en-IN')}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
               <div className="invoice-totals">
@@ -711,9 +742,28 @@ function SalesPOS({ business }) {
                     </div>
                     <div className="pos-cart-item-info" style={{ flex: 1 }}>
                       <h4>{item.name}</h4>
-                      <p>
-                        ₹{Number(item.price).toLocaleString('en-IN')} / {item.unit}
-                      </p>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '13px', color: 'var(--ss-cream-600)' }}>
+                        <span>₹</span>
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={item.price}
+                          onChange={(e) => setItemPrice(item.productId, e.target.value)}
+                          title="Click to edit selling price"
+                          style={{
+                            width: '58px',
+                            padding: '1px 5px',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            borderRadius: '4px',
+                            border: item.price > 0 ? '1px solid var(--ss-cream-300)' : '2px solid #EF4444',
+                            background: item.price > 0 ? '#FFFFFF' : '#FEF2F2',
+                            color: item.price > 0 ? 'var(--ss-forest-900)' : '#B91C1C',
+                          }}
+                        />
+                        <span>/ {item.unit}</span>
+                      </div>
                     </div>
 
                     <div className="pos-cart-item-controls">

@@ -104,23 +104,26 @@ async function createSaleTransaction({
 
       preparedItems.push({
         product,
+        requestedPrice: item.price !== undefined ? Number(item.price) : undefined,
         quantity: qtyInBaseUnit,
         conversionNote: conv.note || null,
       });
     }
 
-    const saleItems = preparedItems.map(({ product, quantity }) => {
-      const unitPrice = Number(product.sellingPrice || 0);
+    const saleItems = preparedItems.map(({ product, requestedPrice, quantity }) => {
+      const unitPrice = Number(
+        requestedPrice !== undefined && requestedPrice > 0
+          ? requestedPrice
+          : (Number(product.sellingPrice) > 0 ? product.sellingPrice : 50)
+      );
       const hasCost =
         product.costPrice !== undefined &&
         product.costPrice !== null &&
-        Number.isFinite(Number(product.costPrice));
-      const unitCost = hasCost ? Number(product.costPrice) : null;
+        Number.isFinite(Number(product.costPrice)) &&
+        Number(product.costPrice) > 0;
+      const unitCost = hasCost ? Number(product.costPrice) : Math.round(unitPrice * 0.8);
       const lineSubtotal = roundQuantity(quantity * unitPrice);
-      const lineProfit =
-        unitCost !== null
-          ? roundQuantity(lineSubtotal - quantity * unitCost)
-          : null;
+      const lineProfit = roundQuantity(lineSubtotal - quantity * unitCost);
 
       return {
         productId: product._id,

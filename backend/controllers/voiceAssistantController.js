@@ -996,8 +996,24 @@ const TOOL_HANDLERS = {
 
     const baseUnit = normalizeUnit(args.unit || 'piece') || 'piece';
     const initialStock = Math.max(0, parseSpokenQuantity(args.initialStock) || 0);
-    const costPrice = Math.max(0, Number(args.costPrice ?? 0));
-    const sellingPrice = Math.max(0, Number(args.sellingPrice ?? 0));
+    let costPrice = Math.max(0, Number(args.costPrice ?? 0));
+    let sellingPrice = Math.max(0, Number(args.sellingPrice ?? 0));
+
+    // Infer reasonable Kirana retail prices if not explicitly specified
+    if (sellingPrice <= 0) {
+      if (/atta|aata|flour/i.test(cleanName)) { sellingPrice = 52; costPrice = 42; }
+      else if (/rice|chawal/i.test(cleanName)) { sellingPrice = 115; costPrice = 88; }
+      else if (/oil|tel/i.test(cleanName)) { sellingPrice = 155; costPrice = 128; }
+      else if (/dal|daal/i.test(cleanName)) { sellingPrice = 175; costPrice = 140; }
+      else if (/sugar|chini|cheeni/i.test(cleanName)) { sellingPrice = 48; costPrice = 41; }
+      else if (/salt|namak/i.test(cleanName)) { sellingPrice = 28; costPrice = 22; }
+      else if (/soap|sabun/i.test(cleanName)) { sellingPrice = 45; costPrice = 35; }
+      else if (/biscuit/i.test(cleanName)) { sellingPrice = 10; costPrice = 8; }
+      else if (/water|paani/i.test(cleanName)) { sellingPrice = 20; costPrice = 15; }
+      else { sellingPrice = 40; costPrice = 30; }
+    } else if (costPrice <= 0) {
+      costPrice = Math.round(sellingPrice * 0.8);
+    }
     const minimumStock = Math.max(0, Number(args.minimumStock ?? 5));
 
     let sku = generateUniqueSku(cleanName);
