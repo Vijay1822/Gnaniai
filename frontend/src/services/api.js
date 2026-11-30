@@ -622,7 +622,40 @@ export async function askBusinessCopilot(message) {
 
 // ---------------- PRODUCTS & INVENTORY ----------------
 
-export async function getProducts(includeArchived = false) {
+let cachedProductsList = null;
+let cachedSuppliersList = null;
+let cachedSalesList = null;
+
+export function getCachedProducts() {
+  return cachedProductsList || OFFLINE_STARTER_PRODUCTS;
+}
+
+export function getCachedSuppliers() {
+  return cachedSuppliersList || OFFLINE_STARTER_SUPPLIERS;
+}
+
+export function getCachedSales() {
+  return cachedSalesList || OFFLINE_STARTER_SALES;
+}
+
+export async function getProducts(includeArchived = false, forceRefresh = false) {
+  if (!forceRefresh && !includeArchived && cachedProductsList && cachedProductsList.length > 0) {
+    (async () => {
+      try {
+        const businessId = await getActiveBusinessId();
+        const res = await fetch(
+          `${API_URL}/products?businessId=${encodeURIComponent(businessId)}&includeArchived=false`,
+          { headers: getAuthHeaders() }
+        );
+        const json = await res.json();
+        if (res.ok && Array.isArray(json.data)) {
+          cachedProductsList = json.data;
+        }
+      } catch (_) {}
+    })();
+    return cachedProductsList;
+  }
+
   try {
     const businessId = await getActiveBusinessId();
     const controller = new AbortController();
@@ -639,12 +672,13 @@ export async function getProducts(includeArchived = false) {
     clearTimeout(timeoutId);
     const result = await response.json();
     if (response.ok && Array.isArray(result.data)) {
+      if (!includeArchived) cachedProductsList = result.data;
       return result.data;
     }
-    return OFFLINE_STARTER_PRODUCTS;
+    return cachedProductsList || OFFLINE_STARTER_PRODUCTS;
   } catch (err) {
     console.warn('Backend products notice (using starter catalog):', err.message);
-    return OFFLINE_STARTER_PRODUCTS;
+    return cachedProductsList || OFFLINE_STARTER_PRODUCTS;
   }
 }
 
@@ -1042,29 +1076,56 @@ export async function createSale(saleData) {
     if (!response.ok) {
       throw new Error(data.message || 'Failed to complete sale');
     }
+    cachedProductsList = null;
+    cachedSalesList = null;
     emitDataUpdated(['products', 'sales', 'dashboard', 'transactions']);
     return data;
   } catch (err) {
     console.warn('Backend sale notice (demo session sale recording):', err.message);
+    const calculatedTotal = Number(
+      saleData.totalAmount !== undefined && Number(saleData.totalAmount) > 0
+        ? saleData.totalAmount
+        : (saleData.items || []).reduce((sum, i) => sum + (Number(i.price || 0) * Number(i.quantity || 1)), 0)
+    );
+    const enrichedItems = (saleData.items || []).map((i) => {
+      const price = Number(i.price || 0);
+      const quantity = Number(i.quantity || 1);
+      return {
+        ...i,
+        productName: i.productName || i.name || 'Store Item',
+        price,
+        quantity,
+        unit: i.unit || 'unit',
+        subtotal: Number(i.subtotal ?? (price * quantity)),
+      };
+    });
     const newSale = {
       _id: `sale_${Date.now()}`,
       invoiceNumber: `INV-${Math.floor(1000 + Math.random() * 9000)}`,
       customerName: saleData.customerName || 'Walk-in Customer',
       customerPhone: saleData.customerPhone || '',
       paymentMethod: saleData.paymentMethod || 'Cash',
-      items: saleData.items || [],
-      totalAmount: saleData.totalAmount || 0,
-      estimatedProfit: Math.round((saleData.totalAmount || 0) * 0.2),
+      items: enrichedItems,
+      subtotal: calculatedTotal,
+      totalAmount: calculatedTotal,
+      discountAmount: Number(saleData.discountAmount || 0),
+      estimatedProfit: Math.round(calculatedTotal * 0.2),
       status: 'completed',
       saleDate: new Date().toISOString(),
     };
     OFFLINE_STARTER_SALES.unshift(newSale);
+    cachedProductsList = null;
+    cachedSalesList = null;
     emitDataUpdated(['products', 'sales', 'dashboard', 'transactions']);
-    return { success: true, sale: newSale, data: newSale, message: 'Sale recorded successfully in demo session.' };
+    return { success: true, sale: newSale, data: newSale, message: 'Sale recorded successfully in store session.' };
   }
 }
 
-export async function getSales(filters = {}) {
+export async function getSales(filters = {}, forceRefresh = false) {
+  const hasFilters = Object.keys(filters).some((k) => filters[k] && filters[k] !== 'All');
+  if (!forceRefresh && !hasFilters && cachedSalesList && cachedSalesList.length > 0) {
+    return cachedSalesList;
+  }
   try {
     const businessId = await getActiveBusinessId();
     const params = new URLSearchParams({ businessId });
@@ -1086,12 +1147,13 @@ export async function getSales(filters = {}) {
     clearTimeout(timeoutId);
     const data = await response.json();
     if (response.ok && Array.isArray(data)) {
+      if (!hasFilters) cachedSalesList = data;
       return data;
     }
-    return OFFLINE_STARTER_SALES;
+    return cachedSalesList || OFFLINE_STARTER_SALES;
   } catch (err) {
     console.warn('Backend sales notice (using starter ledger):', err.message);
-    return OFFLINE_STARTER_SALES;
+    return cachedSalesList || OFFLINE_STARTER_SALES;
   }
 }
 
@@ -1161,7 +1223,10 @@ export async function getSalesReportCsvUrl(filters = {}) {
 
 // ---------------- SUPPLIERS & PROCUREMENT ----------------
 
-export async function getSuppliers(search = '') {
+export async function getSuppliers(search = '', forceRefresh = false) {
+  if (!forceRefresh && !search && cachedSuppliersList && cachedSuppliersList.length > 0) {
+    return cachedSuppliersList;
+  }
   try {
     const businessId = await getActiveBusinessId();
     const params = new URLSearchParams({ businessId });
@@ -1172,21 +1237,22 @@ export async function getSuppliers(search = '') {
     clearTimeout(timeoutId);
     const result = await response.json();
     if (!response.ok || !result.success || !Array.isArray(result.data) || result.data.length === 0) {
-      if (!search) return OFFLINE_STARTER_SUPPLIERS;
+      if (!search) return cachedSuppliersList || OFFLINE_STARTER_SUPPLIERS;
       const q = search.toLowerCase();
-      return OFFLINE_STARTER_SUPPLIERS.filter(
+      return (cachedSuppliersList || OFFLINE_STARTER_SUPPLIERS).filter(
         (s) =>
           s.name?.toLowerCase().includes(q) ||
           s.contactPerson?.toLowerCase().includes(q) ||
           s.phone?.includes(q)
       );
     }
+    if (!search) cachedSuppliersList = result.data;
     return result.data;
   } catch (err) {
     console.warn('Backend suppliers notice (using starter suppliers):', err.message);
-    if (!search) return OFFLINE_STARTER_SUPPLIERS;
+    if (!search) return cachedSuppliersList || OFFLINE_STARTER_SUPPLIERS;
     const q = search.toLowerCase();
-    return OFFLINE_STARTER_SUPPLIERS.filter(
+    return (cachedSuppliersList || OFFLINE_STARTER_SUPPLIERS).filter(
       (s) =>
         s.name?.toLowerCase().includes(q) ||
         s.contactPerson?.toLowerCase().includes(q) ||

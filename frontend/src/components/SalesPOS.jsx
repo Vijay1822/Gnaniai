@@ -18,7 +18,7 @@ import {
   Calendar,
 } from 'lucide-react';
 
-import { getProducts, createSale } from '../services/api';
+import { getProducts, createSale, getCachedProducts } from '../services/api';
 import BarcodeScannerModal from './BarcodeScannerModal';
 import { useLanguage } from '../context/LanguageContext';
 import { getProductImageUrl } from '../services/productImages';
@@ -27,34 +27,40 @@ const CONTINUOUS_UNITS = new Set(['kg', 'g', 'litre', 'liter', 'ml']);
 
 const STARTER_CART_ITEMS = [
   {
-    productId: 'prod_3',
+    productId: '674a12bc0000000000000003',
     name: 'Aashirvaad Shudh Chakki Atta',
     price: 52,
+    costPrice: 42,
     unit: 'kg',
     availableStock: 13,
     quantity: 2,
+    subtotal: 104,
   },
   {
-    productId: 'prod_8',
+    productId: '674a12bc0000000000000008',
     name: 'Parle-G Gold Biscuits',
     price: 10,
+    costPrice: 8,
     unit: 'packet',
     availableStock: 42,
     quantity: 3,
+    subtotal: 30,
   },
   {
-    productId: 'prod_5',
+    productId: '674a12bc0000000000000005',
     name: 'Tata Salt Vacuum Evaporated',
     price: 28,
+    costPrice: 22,
     unit: 'packet',
     availableStock: 50,
     quantity: 1,
+    subtotal: 28,
   },
 ];
 
 function SalesPOS() {
   const { lang, t } = useLanguage();
-  const [products, setProducts] = useState([]);
+  const [products, setProducts] = useState(() => getCachedProducts() || []);
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState(STARTER_CART_ITEMS);
   const [paymentMethod, setPaymentMethod] = useState('UPI');
@@ -62,7 +68,7 @@ function SalesPOS() {
   const [customerPhone, setCustomerPhone] = useState('9876543210');
   const [discountType, setDiscountType] = useState('none');
   const [discountValue, setDiscountValue] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => (getCachedProducts()?.length ? false : true));
   const [processing, setProcessing] = useState(false);
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState('');
@@ -77,7 +83,7 @@ function SalesPOS() {
 
   const loadProducts = async () => {
     try {
-      setLoading(true);
+      if (!products.length) setLoading(true);
       const data = await getProducts();
       setProducts(Array.isArray(data) ? data : []);
     } catch (error) {
@@ -191,16 +197,19 @@ function SalesPOS() {
       }
 
       const defaultQty = Math.min(1, product.currentStock);
+      const itemPrice = Number(product.sellingPrice ?? product.price ?? product.mrp ?? 0);
+      const itemCost = Number(product.costPrice ?? product.purchasePrice ?? 0);
       return [
         ...currentCart,
         {
           productId: product._id,
           name: product.name,
-          price: product.sellingPrice,
-          costPrice: product.costPrice || 0,
-          unit: product.unit,
-          availableStock: product.currentStock,
+          price: itemPrice,
+          costPrice: itemCost,
+          unit: product.unit || 'unit',
+          availableStock: Number(product.currentStock || 0),
           quantity: defaultQty,
+          subtotal: itemPrice * defaultQty,
           image: getProductImageUrl(product),
         },
       ];
@@ -291,17 +300,30 @@ function SalesPOS() {
     setMessage('');
 
     try {
-      const saleData = {
-        items: cart.map((item) => ({
+      const enrichedCartItems = cart.map((item) => {
+        const itemP = Number(item.price || 0);
+        const itemQ = Number(item.quantity || 1);
+        return {
           productId: item.productId,
-          quantity: item.quantity,
-          unit: item.unit,
-        })),
+          productName: item.name,
+          name: item.name,
+          price: itemP,
+          unit: item.unit || 'unit',
+          quantity: itemQ,
+          subtotal: itemP * itemQ,
+        };
+      });
+
+      const saleData = {
+        items: enrichedCartItems,
+        subtotal,
+        totalAmount,
+        discountType,
+        discountValue: Number(discountValue) || 0,
+        discountAmount,
         paymentMethod,
         customerName: customerName.trim() || 'Walk-in Customer',
         customerPhone: customerPhone.trim(),
-        discountType,
-        discountValue: Number(discountValue) || 0,
         upiReference: upiReference.trim(),
         upiStatus: upiConfirmed ? 'confirmed' : 'pending',
         isCreditSale: paymentMethod === 'Credit',
@@ -311,12 +333,24 @@ function SalesPOS() {
       const result = await createSale(saleData);
       const createdSale = result?.sale || result?.data || result || {};
       const invNum = createdSale.invoiceNumber || `INV-${Math.floor(1000 + Math.random() * 9000)}`;
-      const totalPaid = Number(createdSale.totalAmount ?? saleData.totalAmount ?? 0);
+      const totalPaid = Number(createdSale.totalAmount ?? saleData.totalAmount ?? totalAmount ?? 0);
+
+      const receiptItems = (createdSale.items && createdSale.items.length > 0 ? createdSale.items : enrichedCartItems).map((i) => ({
+        ...i,
+        productName: i.productName || i.name || 'Store Item',
+        price: Number(i.price || 0),
+        quantity: Number(i.quantity || 1),
+        unit: i.unit || 'unit',
+        subtotal: Number(i.subtotal ?? (Number(i.price || 0) * Number(i.quantity || 1))),
+      }));
+
       setLastReceipt({
         ...createdSale,
         invoiceNumber: invNum,
         totalAmount: totalPaid,
-        items: createdSale.items || saleData.items || [],
+        subtotal: Number(createdSale.subtotal ?? saleData.subtotal ?? subtotal ?? totalPaid),
+        discountAmount: Number(createdSale.discountAmount ?? discountAmount ?? 0),
+        items: receiptItems,
         paymentMethod: createdSale.paymentMethod || paymentMethod,
         customerName: createdSale.customerName || customerName || 'Walk-in Customer',
         customerPhone: createdSale.customerPhone || customerPhone || '',
@@ -693,7 +727,7 @@ function SalesPOS() {
                       </div>
 
                       <strong>
-                        ₹{(item.price * item.quantity).toLocaleString('en-IN')}
+                        ₹{(Number(item.price || 0) * Number(item.quantity || 0)).toLocaleString('en-IN')}
                       </strong>
 
                       <button

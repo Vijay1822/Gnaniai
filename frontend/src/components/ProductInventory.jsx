@@ -29,6 +29,8 @@ import {
   getInventoryTransactions,
   undoInventoryTransaction,
   getSuppliers,
+  getCachedProducts,
+  getCachedSuppliers,
 } from '../services/api';
 import BarcodeScannerModal from './BarcodeScannerModal';
 import Modal from './ui/Modal';
@@ -93,13 +95,13 @@ const EMPTY_FORM = {
 
 export default function ProductInventory() {
   const { lang, t } = useLanguage();
-  const [products, setProducts] = useState([]);
-  const [suppliers, setSuppliers] = useState([]);
+  const [products, setProducts] = useState(() => getCachedProducts() || []);
+  const [suppliers, setSuppliers] = useState(() => getCachedSuppliers() || []);
   const [transactions, setTransactions] = useState([]);
   const [activeTab, setActiveTab] = useState('catalog'); // catalog | ledger
   const [viewMode, setViewMode] = useState('grid'); // grid | table
   const [stockFilter, setStockFilter] = useState('all'); // all | low | out
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => (getCachedProducts()?.length ? false : true));
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 

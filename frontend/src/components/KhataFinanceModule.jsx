@@ -25,14 +25,14 @@ import {
 } from 'lucide-react';
 import MetricCard from './ui/MetricCard';
 import Modal from './ui/Modal';
-import { getSales, getPurchaseOrders, createSale, OFFLINE_STARTER_SALES } from '../services/api';
+import { getSales, getPurchaseOrders, createSale, OFFLINE_STARTER_SALES, getCachedSales } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 
 export default function KhataFinanceModule({ business, onNavigate }) {
   const { t } = useLanguage();
-  const [sales, setSales] = useState([]);
+  const [sales, setSales] = useState(() => getCachedSales() || OFFLINE_STARTER_SALES);
   const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('customers'); // 'customers' | 'closing' | 'breakdown'
   
   // Search & Filter

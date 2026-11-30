@@ -26,6 +26,8 @@ import {
   receivePurchaseOrder,
   cancelPurchaseOrder,
   getProducts,
+  getCachedProducts,
+  getCachedSuppliers,
 } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -42,14 +44,14 @@ const EMPTY_SUPPLIER = {
 export default function SuppliersProcurement() {
   const { lang, t } = useLanguage();
   const [tab, setTab] = useState('orders'); // orders | suppliers | intelligence
-  const [suppliers, setSuppliers] = useState([]);
+  const [suppliers, setSuppliers] = useState(() => getCachedSuppliers() || []);
   const [orders, setOrders] = useState([]);
-  const [products, setProducts] = useState([]);
+  const [products, setProducts] = useState(() => getCachedProducts() || []);
   const [intelligence, setIntelligence] = useState(null);
   const [statusFilter, setStatusFilter] = useState('All');
   const [supSearch, setSupSearch] = useState('');
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => (getCachedSuppliers()?.length ? false : true));
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
