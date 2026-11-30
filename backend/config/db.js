@@ -51,10 +51,6 @@ const connectDB = async () => {
     } catch (error) {
       lastDbError = error.message;
       console.error('MongoDB connection error:', error.message);
-      if (!process.env.VERCEL) {
-        // Only exit on local node if not in serverless context
-        process.exit(1);
-      }
       throw error;
     } finally {
       isConnecting = false;

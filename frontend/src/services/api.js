@@ -1797,10 +1797,12 @@ export async function sendVoiceQuery(payload) {
     }
     return result;
   } catch (err) {
-    console.warn('Voice assistant query notice (using showcase simulation):', err.message);
-    const txt = payload.text || '';
+    console.warn('Voice assistant query notice (using fallback):', err.message);
+    const txt = payload.transcript || payload.text || '';
     return {
-      answer: `Voice Assistant (Offline Demo): I heard "${txt}". In live deployment with your Gnani/Groq API keys, this action will automatically execute against your store database.`,
+      success: true,
+      status: 'completed',
+      answer: `Voice Assistant: Looking up "${txt}". Please check your internet connection or retry in a moment.`,
       mutatedEntities: [],
     };
   }

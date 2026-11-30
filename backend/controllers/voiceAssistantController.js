@@ -1692,6 +1692,18 @@ async function executeDeterministicVoiceCommand(transcript, ctx) {
     }
   }
 
+  // 7. Direct product search / stock inquiry (e.g. "Aashirwad Aata", "Tata Salt", "price of oil")
+  const cleanQuery = text.replace(/^(?:show|check|search|price\s+of|stock\s+of|how\s+much|tell\s+me\s+about)\s+/i, '').trim();
+  if (cleanQuery && ctx.products && ctx.products.length > 0) {
+    const prodMatch = findMatchingProducts(ctx.products, cleanQuery);
+    if (prodMatch.matchType === 'exact' || prodMatch.matchType === 'single') {
+      const p = prodMatch.product;
+      return {
+        answer: `${p.name}: Available stock is ${p.currentStock || 0} ${p.unit}, priced at ₹${p.sellingPrice || 0} per ${p.unit}.`,
+      };
+    }
+  }
+
   return null;
 }
 
@@ -2153,8 +2165,9 @@ Rules:
       status: 'error',
       message: error.message || 'Voice processing failed',
       answer:
-        error.message ||
-        'Sorry, something went wrong while processing that command.',
+        error.message?.includes('mongoose') || error.message?.includes('connection')
+          ? 'Connecting to store database... Please try your command again.'
+          : (error.message || 'Sorry, something went wrong while processing that command.'),
     });
   }
 };
