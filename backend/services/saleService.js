@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Business = require('../models/Business');
 const Product = require('../models/Product');
 const Sale = require('../models/Sale');

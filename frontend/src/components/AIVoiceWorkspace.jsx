@@ -343,6 +343,11 @@ function AIVoiceWorkspace({ onNavigate }) {
           };
           rec.onerror = (e) => {
             console.warn('Browser SpeechRecognition note:', e?.error);
+            if (e?.error === 'not-allowed') {
+              setError(
+                'Microphone access was blocked or dismissed. Please click the lock/mic icon in your browser address bar to allow access, or type your command below.'
+              );
+            }
           };
           rec.start();
           recognitionRef.current = rec;
