@@ -27,6 +27,21 @@ class VoicePlaybackController {
     this.activeMediaStream = null;
     this.activeRecognition = null;
     this.subscribers = new Set();
+
+    this.initVoices();
+  }
+
+  initVoices() {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.getVoices();
+        if (window.speechSynthesis.onvoiceschanged !== undefined) {
+          window.speechSynthesis.onvoiceschanged = () => {
+            try { window.speechSynthesis.getVoices(); } catch (_) {}
+          };
+        }
+      } catch (_) {}
+    }
   }
 
   subscribe(callback) {
@@ -164,9 +179,8 @@ class VoicePlaybackController {
   }
 
   /**
-   * Speaks text using external TTS with automatic browser SpeechSynthesis fallback.
-   * Cleans text using prepareTextForSpeech and guarantees that muted sessions
-   * or closed sessions never play audio.
+   * Speaks text using external neural TTS (Gnani / Vachana) with rock-solid browser SpeechSynthesis fallback.
+   * Cleans text using prepareTextForSpeech and respects mute and active session state.
    */
   async speak(text, { lang = 'en', speaker = 'Shivani' } = {}) {
     if (this.isMuted || !text) {
@@ -192,12 +206,12 @@ class VoicePlaybackController {
     const langMap = { en: 'en-IN', hi: 'hi-IN', te: 'te-IN' };
     const voiceLang = langMap[lang] || 'en-IN';
 
-    // 1. Attempt External TTS (Timbre / Gnani / AI TTS)
+    // 1. Attempt External Neural TTS (Gnani / Vachana / Timbre)
     try {
       const ttsRes = await sendVoiceTTS(speechText, voiceLang, speaker);
 
       // Async Race Condition Check: was session cancelled or muted while network request was pending?
-      if (!this.isSessionActive(currentSessionId) || this.isMuted || !this.voicePanelOpen) {
+      if (!this.isSessionActive(currentSessionId) || this.isMuted) {
         this.isSpeaking = false;
         this.notify();
         return false;
@@ -211,7 +225,7 @@ class VoicePlaybackController {
         const audio = new Audio(audioSource);
         this.activeAudio = audio;
 
-        return await new Promise((resolve) => {
+        const played = await new Promise((resolve) => {
           audio.onended = () => {
             if (this.activeAudio === audio) {
               this.activeAudio = null;
@@ -221,71 +235,147 @@ class VoicePlaybackController {
             resolve(true);
           };
 
-          audio.onerror = () => {
+          audio.onerror = (e) => {
+            console.warn('[VoicePlayback] Audio element error, falling back to Web Speech:', e);
             if (this.activeAudio === audio) {
               this.activeAudio = null;
             }
-            // Fall back to browser speech synthesis
-            this.fallbackBrowserTTS(speechText, voiceLang, currentSessionId).then(resolve);
+            resolve(false);
           };
 
-          audio.play().catch(() => {
-            this.fallbackBrowserTTS(speechText, voiceLang, currentSessionId).then(resolve);
+          audio.play().catch((err) => {
+            console.warn('[VoicePlayback] Audio play rejected (autoplay policy), falling back:', err?.message);
+            resolve(false);
           });
         });
+
+        if (played) return true;
       }
-    } catch (_) {
-      // External TTS error -> fallback
+    } catch (err) {
+      console.warn('[VoicePlayback] External TTS failed, attempting browser fallback:', err?.message);
     }
 
-    // 2. Fallback to Browser SpeechSynthesis
+    // 2. Fallback to Browser SpeechSynthesis with Chromium unfreezing & voice matching
     return await this.fallbackBrowserTTS(speechText, voiceLang, currentSessionId);
   }
 
-  fallbackBrowserTTS(speechText, voiceLang, sessionId) {
-    return new Promise((resolve) => {
-      if (
-        !this.isSessionActive(sessionId) ||
-        this.isMuted ||
-        !this.voicePanelOpen ||
-        typeof window === 'undefined' ||
-        !('speechSynthesis' in window)
-      ) {
-        this.isSpeaking = false;
-        this.notify();
-        resolve(false);
-        return;
-      }
-
-      this.stopAllAudio();
-      const utterance = new SpeechSynthesisUtterance(speechText);
-      utterance.lang = voiceLang;
-      utterance.rate = 1.0;
-      this.activeUtterance = utterance;
-      this.isSpeaking = true;
+  /**
+   * Browser SpeechSynthesis fallback engineered to work reliably on Chrome, Edge, Safari, Firefox, and Windows/Mac/Android.
+   */
+  async fallbackBrowserTTS(speechText, voiceLang, sessionId) {
+    if (
+      !this.isSessionActive(sessionId) ||
+      this.isMuted ||
+      typeof window === 'undefined' ||
+      !('speechSynthesis' in window)
+    ) {
+      this.isSpeaking = false;
       this.notify();
+      return false;
+    }
 
-      utterance.onend = () => {
-        if (this.activeUtterance === utterance) {
-          this.activeUtterance = null;
-          this.isSpeaking = false;
-          this.notify();
-        }
-        resolve(true);
-      };
-
-      utterance.onerror = () => {
-        if (this.activeUtterance === utterance) {
-          this.activeUtterance = null;
-          this.isSpeaking = false;
-          this.notify();
-        }
-        resolve(false);
-      };
-
+    // Unpause synthesis queue if Chromium put it in a paused/frozen state
+    if (window.speechSynthesis.paused) {
       try {
+        window.speechSynthesis.resume();
+      } catch (_) {}
+    }
+
+    // Give a brief 50ms pause before speaking so any prior asynchronous cancel dispatch has settled
+    await new Promise((r) => setTimeout(r, 50));
+
+    if (!this.isSessionActive(sessionId) || this.isMuted) {
+      this.isSpeaking = false;
+      this.notify();
+      return false;
+    }
+
+    return new Promise((resolve) => {
+      try {
+        // Resolve best available system voice
+        const voices = window.speechSynthesis.getVoices() || [];
+        const langPrefix = (voiceLang || 'en').split('-')[0].toLowerCase();
+
+        let matchedVoice = null;
+        if (voices.length > 0) {
+          // 1. Exact match e.g. 'en-IN', 'hi-IN', 'te-IN'
+          matchedVoice = voices.find(
+            (v) => v.lang && v.lang.toLowerCase() === voiceLang.toLowerCase()
+          );
+          // 2. Language prefix match e.g. 'en-US', 'en-GB'
+          if (!matchedVoice) {
+            matchedVoice = voices.find(
+              (v) => v.lang && v.lang.toLowerCase().startsWith(langPrefix)
+            );
+          }
+          // 3. Natural / Microsoft / Google preferred voice
+          if (!matchedVoice && langPrefix === 'en') {
+            matchedVoice = voices.find(
+              (v) =>
+                v.name &&
+                (v.name.includes('Natural') ||
+                  v.name.includes('Google') ||
+                  v.name.includes('David') ||
+                  v.name.includes('Zira') ||
+                  v.name.includes('English'))
+            );
+          }
+          // 4. Default voice
+          if (!matchedVoice) {
+            matchedVoice = voices.find((v) => v.default) || voices[0];
+          }
+        }
+
+        const utterance = new SpeechSynthesisUtterance(speechText);
+        if (matchedVoice) {
+          utterance.voice = matchedVoice;
+          utterance.lang = matchedVoice.lang;
+        } else {
+          utterance.lang = langPrefix === 'en' ? 'en-US' : voiceLang;
+        }
+
+        utterance.rate = 1.0;
+        utterance.pitch = 1.0;
+        utterance.volume = 1.0;
+
+        this.activeUtterance = utterance;
+        // Keep reference in window to prevent Chromium garbage collection bug
+        window.__stocksaathi_active_utterance = utterance;
+        this.isSpeaking = true;
+        this.notify();
+
+        // Chromium long-text watchdog: resume speech every 8 seconds if browser pauses automatically
+        const watchdogInterval = setInterval(() => {
+          if (window.speechSynthesis.speaking && window.speechSynthesis.paused) {
+            try { window.speechSynthesis.resume(); } catch (_) {}
+          }
+        }, 8000);
+
+        const cleanup = () => {
+          clearInterval(watchdogInterval);
+          if (this.activeUtterance === utterance) {
+            this.activeUtterance = null;
+            this.isSpeaking = false;
+            this.notify();
+          }
+          window.__stocksaathi_active_utterance = null;
+        };
+
+        utterance.onend = () => {
+          cleanup();
+          resolve(true);
+        };
+
+        utterance.onerror = (e) => {
+          console.warn('[VoicePlayback] SpeechSynthesis error:', e);
+          cleanup();
+          resolve(false);
+        };
+
         window.speechSynthesis.speak(utterance);
-      } catch (_) {
+      } catch (err) {
+        console.error('[VoicePlayback] SpeechSynthesis exception:', err);
+        this.activeUtterance = null;
         this.isSpeaking = false;
         this.notify();
         resolve(false);

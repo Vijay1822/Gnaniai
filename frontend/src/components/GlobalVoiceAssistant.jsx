@@ -822,7 +822,33 @@ export default function GlobalVoiceAssistant({
                   } ${m.isError ? 'bubble-error' : ''}`}
                 >
                   <div className="bubble-content">{m.text}</div>
-                  <div className="bubble-meta">{m.timestamp}</div>
+                  <div className="bubble-meta">
+                    <span>{m.timestamp}</span>
+                    {m.role === 'assistant' && (
+                      <button
+                        type="button"
+                        onClick={() => speakText(m.text)}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          padding: '2px 6px',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          color: '#C6A76A',
+                          marginLeft: '8px',
+                          fontSize: '11px',
+                          borderRadius: '4px',
+                        }}
+                        title="Replay Voice Audio"
+                        aria-label="Replay voice audio"
+                      >
+                        <Volume2 size={13} />
+                        <span>Listen</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
 
