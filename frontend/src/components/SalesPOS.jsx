@@ -417,7 +417,7 @@ function SalesPOS() {
                         {item.quantity} {item.unit}
                       </td>
                       <td>₹{item.price}</td>
-                      <td>₹{item.subtotal.toLocaleString('en-IN')}</td>
+                      <td>₹{Number(item.subtotal || (item.price * item.quantity) || 0).toLocaleString('en-IN')}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -860,12 +860,12 @@ function SalesPOS() {
           <div className="pos-bill-summary">
             <div>
               <span>{t('billing.subtotal') || 'Subtotal'}</span>
-              <span>₹{subtotal.toLocaleString('en-IN')}</span>
+              <span>₹{Number(subtotal || 0).toLocaleString('en-IN')}</span>
             </div>
             {discountAmount > 0 && (
               <div>
                 <span>{t('billing.discount') || 'Discount'}</span>
-                <span>−₹{discountAmount.toLocaleString('en-IN')}</span>
+                <span>−₹{Number(discountAmount || 0).toLocaleString('en-IN')}</span>
               </div>
             )}
 
@@ -888,7 +888,7 @@ function SalesPOS() {
                   <ShieldAlert size={14} /> Margin Guard: {estimatedMarginPct}%
                 </span>
                 <span style={{ color: lowMarginItems.length > 0 ? '#B74736' : '#276744', fontWeight: 600 }}>
-                  Est. Profit: ₹{estimatedProfit.toLocaleString('en-IN')}
+                  Est. Profit: ₹{Number(estimatedProfit || 0).toLocaleString('en-IN')}
                 </span>
               </div>
             )}
@@ -901,7 +901,7 @@ function SalesPOS() {
 
             <div className="pos-total-row">
               <strong>{t('billing.finalTotal') || 'Total Amount'}</strong>
-              <strong>₹{totalAmount.toLocaleString('en-IN')}</strong>
+              <strong>₹{Number(totalAmount || 0).toLocaleString('en-IN')}</strong>
             </div>
           </div>
 
@@ -918,7 +918,7 @@ function SalesPOS() {
             ) : (
               <>
                 <CheckCircle2 size={18} />
-                {t('billing.completeSale') || 'Complete Sale'} · ₹{totalAmount.toLocaleString('en-IN')}
+                {t('billing.completeSale') || 'Complete Sale'} · ₹{Number(totalAmount || 0).toLocaleString('en-IN')}
               </>
             )}
           </button>
@@ -980,7 +980,7 @@ function SalesPOS() {
             </div>
 
             <div style={{ fontSize: '18px', fontWeight: 800, color: '#173D30', marginBottom: '4px' }}>
-              ₹{totalAmount.toLocaleString('en-IN')}
+              ₹{Number(totalAmount || 0).toLocaleString('en-IN')}
             </div>
             <p style={{ fontSize: '12px', color: '#687366', margin: '0 0 16px' }}>
               Scan with any UPI app (GPay, PhonePe, Paytm, BHIM)

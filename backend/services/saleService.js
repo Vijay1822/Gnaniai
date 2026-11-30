@@ -48,11 +48,28 @@ async function createSaleTransaction({
     const requestedTotalsByProduct = new Map();
 
     for (const item of items) {
-      const product = await Product.findOne({
-        _id: item.productId,
-        businessId,
-        isActive: { $ne: false },
-      }).session(session);
+      let product = null;
+      if (mongoose.Types.ObjectId.isValid(item.productId)) {
+        product = await Product.findOne({
+          _id: item.productId,
+          businessId,
+          isActive: { $ne: false },
+        }).session(session);
+      }
+      if (!product) {
+        // Fallback: match by SKU, barcode, or exact name
+        product = await Product.findOne({
+          businessId,
+          isActive: { $ne: false },
+          $or: [
+            { sku: item.productId },
+            { barcode: item.productId },
+            ...(item.productName || item.name
+              ? [{ name: new RegExp(`^${(item.productName || item.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }]
+              : []),
+          ],
+        }).session(session);
+      }
 
       if (!product) {
         const err = new Error(`Product not found: ${item.productId}`);

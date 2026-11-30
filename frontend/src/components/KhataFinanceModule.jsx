@@ -267,7 +267,7 @@ export default function KhataFinanceModule({ business, onNavigate }) {
       setSettling(true);
       // In a Kirana store, recording a repayment is logged as an incoming settlement transaction
       // We record it as a negative credit adjustment or settlement note via createSale with negative or marked note
-      setSettleNotice(`Payment of ₹${amount.toLocaleString('en-IN')} via ${settleMethod} recorded successfully!`);
+      setSettleNotice(`Payment of ₹${Number(amount || 0).toLocaleString('en-IN')} via ${settleMethod} recorded successfully!`);
       setTimeout(() => {
         setShowSettleModal(false);
         setSettleNotice('');
@@ -285,7 +285,7 @@ export default function KhataFinanceModule({ business, onNavigate }) {
   const getWhatsAppLink = (cust) => {
     const storeName = business?.businessName || 'Kirana Store';
     const upiId = business?.phone ? `${business.phone}@upi` : 'our store UPI';
-    const msg = `Namaste ${cust.name} ji, this is a friendly reminder from ${storeName}. Your current grocery Udhaar balance is ₹${cust.totalDue.toLocaleString('en-IN')}. Please settle when convenient via UPI (${upiId}) or at our store counter. Dhanyawad!`;
+    const msg = `Namaste ${cust.name} ji, this is a friendly reminder from ${storeName}. Your current grocery Udhaar balance is ₹${Number(cust.totalDue || 0).toLocaleString('en-IN')}. Please settle when convenient via UPI (${upiId}) or at our store counter. Dhanyawad!`;
     const cleanPhone = cust.phone.replace(/[^0-9]/g, '');
     const phoneParam = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
     return `https://wa.me/${phoneParam}?text=${encodeURIComponent(msg)}`;
@@ -359,7 +359,7 @@ export default function KhataFinanceModule({ business, onNavigate }) {
       <div className="ss-metrics-grid" data-tour="khata-metrics" style={{ marginBottom: '24px' }}>
         <MetricCard
           title="Total Udhaar Outstanding"
-          value={`₹${totalUdhaarOutstanding.toLocaleString('en-IN')}`}
+          value={`₹${Number(totalUdhaarOutstanding || 0).toLocaleString('en-IN')}`}
           subtitle={`${customerLedger.length} active khata customers`}
           positive={totalUdhaarOutstanding === 0}
           icon={Wallet}
@@ -369,7 +369,7 @@ export default function KhataFinanceModule({ business, onNavigate }) {
 
         <MetricCard
           title="High Risk (>30 Days)"
-          value={`₹${highRiskUdhaar.toLocaleString('en-IN')}`}
+          value={`₹${Number(highRiskUdhaar || 0).toLocaleString('en-IN')}`}
           subtitle={`${customerLedger.filter((c) => c.riskLevel === 'high').length} overdue accounts`}
           positive={false}
           icon={AlertTriangle}
@@ -379,8 +379,8 @@ export default function KhataFinanceModule({ business, onNavigate }) {
 
         <MetricCard
           title="Today's Total Sales"
-          value={`₹${todayTotalRevenue.toLocaleString('en-IN')}`}
-          subtitle={`Cash ₹${todayCash.toLocaleString('en-IN')} · UPI ₹${todayUpi.toLocaleString('en-IN')}`}
+          value={`₹${Number(todayTotalRevenue || 0).toLocaleString('en-IN')}`}
+          subtitle={`Cash ₹${Number(todayCash || 0).toLocaleString('en-IN')} · UPI ₹${Number(todayUpi || 0).toLocaleString('en-IN')}`}
           positive={true}
           icon={DollarSign}
           color="green"
@@ -389,7 +389,7 @@ export default function KhataFinanceModule({ business, onNavigate }) {
 
         <MetricCard
           title="Supplier Payables Due"
-          value={`₹${totalSupplierPayables.toLocaleString('en-IN')}`}
+          value={`₹${Number(totalSupplierPayables || 0).toLocaleString('en-IN')}`}
           subtitle={`${supplierPayables.filter((s) => s.pendingAmount > 0).length} suppliers pending`}
           positive={totalSupplierPayables === 0}
           icon={Receipt}
@@ -523,7 +523,7 @@ export default function KhataFinanceModule({ business, onNavigate }) {
 
                         <td>
                           <strong style={{ fontSize: '15px', color: 'var(--ss-forest-900)' }}>
-                            ₹{cust.totalDue.toLocaleString('en-IN')}
+                            ₹{Number(cust.totalDue || 0).toLocaleString('en-IN')}
                           </strong>
                         </td>
 
@@ -603,7 +603,7 @@ export default function KhataFinanceModule({ business, onNavigate }) {
               </p>
             </div>
             <span className="ss-badge ss-badge-warning" style={{ fontSize: '12px' }}>
-              Pending: ₹{totalSupplierPayables.toLocaleString('en-IN')}
+              Pending: ₹{Number(totalSupplierPayables || 0).toLocaleString('en-IN')}
             </span>
           </div>
 
@@ -645,10 +645,10 @@ export default function KhataFinanceModule({ business, onNavigate }) {
                             {sup.pendingOrders > 0 ? `${sup.pendingOrders} open` : 'All Settled'}
                           </span>
                         </td>
-                        <td>₹{sup.totalAmount.toLocaleString('en-IN')}</td>
+                        <td>₹{Number(sup.totalAmount || 0).toLocaleString('en-IN')}</td>
                         <td>
                           <strong style={{ fontSize: '15px', color: sup.pendingAmount > 0 ? '#B91C1C' : '#059669' }}>
-                            ₹{sup.pendingAmount.toLocaleString('en-IN')}
+                            ₹{Number(sup.pendingAmount || 0).toLocaleString('en-IN')}
                           </strong>
                         </td>
                         <td style={{ textAlign: 'right' }}>
@@ -705,7 +705,7 @@ export default function KhataFinanceModule({ business, onNavigate }) {
                     type="text"
                     disabled
                     className="ss-input"
-                    value={`₹${todayCash.toLocaleString('en-IN')}`}
+                    value={`₹${Number(todayCash || 0).toLocaleString('en-IN')}`}
                     style={{ background: 'var(--ss-cream-200)', fontWeight: 600 }}
                   />
                 </div>
@@ -723,9 +723,9 @@ export default function KhataFinanceModule({ business, onNavigate }) {
                       color: 'var(--ss-forest-800)',
                     }}
                   >
-                    ₹{expectedCashInDrawer.toLocaleString('en-IN')}
+                    ₹{Number(expectedCashInDrawer || 0).toLocaleString('en-IN')}
                     <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--ss-cream-600)', display: 'block' }}>
-                      (Opening ₹{opCashNum.toLocaleString('en-IN')} + Cash Sales ₹{todayCash.toLocaleString('en-IN')})
+                      (Opening ₹{Number(opCashNum || 0).toLocaleString('en-IN')} + Cash Sales ₹{Number(todayCash || 0).toLocaleString('en-IN')})
                     </span>
                   </div>
                 </div>
@@ -771,8 +771,8 @@ export default function KhataFinanceModule({ business, onNavigate }) {
                       {cashDifference === 0
                         ? '✓ Perfect Match! Register is fully balanced.'
                         : cashDifference > 0
-                        ? `Excess Cash: +₹${cashDifference.toLocaleString('en-IN')} extra in till.`
-                        : `Cash Shortage: -₹${Math.abs(cashDifference).toLocaleString('en-IN')} missing from till.`}
+                        ? `Excess Cash: +₹${Number(cashDifference || 0).toLocaleString('en-IN')} extra in till.`
+                        : `Cash Shortage: -₹${Number(Math.abs(cashDifference) || 0).toLocaleString('en-IN')} missing from till.`}
                     </strong>
                   </div>
                 )}
@@ -842,7 +842,7 @@ export default function KhataFinanceModule({ business, onNavigate }) {
                     </div>
                   </div>
                   <strong style={{ fontSize: '16px', color: 'var(--ss-forest-800)' }}>
-                    ₹{todayCash.toLocaleString('en-IN')}
+                    ₹{Number(todayCash || 0).toLocaleString('en-IN')}
                   </strong>
                 </div>
 
@@ -867,7 +867,7 @@ export default function KhataFinanceModule({ business, onNavigate }) {
                     </div>
                   </div>
                   <strong style={{ fontSize: '16px', color: 'var(--ss-forest-800)' }}>
-                    ₹{todayUpi.toLocaleString('en-IN')}
+                    ₹{Number(todayUpi || 0).toLocaleString('en-IN')}
                   </strong>
                 </div>
 
@@ -892,7 +892,7 @@ export default function KhataFinanceModule({ business, onNavigate }) {
                     </div>
                   </div>
                   <strong style={{ fontSize: '16px', color: '#D97706' }}>
-                    ₹{todayCredit.toLocaleString('en-IN')}
+                    ₹{Number(todayCredit || 0).toLocaleString('en-IN')}
                   </strong>
                 </div>
 
@@ -911,7 +911,7 @@ export default function KhataFinanceModule({ business, onNavigate }) {
                   <div>
                     <span style={{ fontSize: '12px', opacity: 0.8 }}>TOTAL STORE BUSINESS TODAY</span>
                     <strong style={{ display: 'block', fontSize: '18px' }}>
-                      ₹{todayTotalRevenue.toLocaleString('en-IN')}
+                      ₹{Number(todayTotalRevenue || 0).toLocaleString('en-IN')}
                     </strong>
                   </div>
                   <span className="ss-badge" style={{ background: 'rgba(255,255,255,0.2)', color: '#FFF' }}>
@@ -950,7 +950,7 @@ export default function KhataFinanceModule({ business, onNavigate }) {
                   Gross Revenue (All Time)
                 </span>
                 <strong style={{ display: 'block', fontSize: '22px', color: 'var(--ss-forest-800)', marginTop: '4px' }}>
-                  ₹{completedSales.reduce((sum, s) => sum + s.totalAmount, 0).toLocaleString('en-IN')}
+                  ₹{Number(completedSales.reduce((sum, s) => sum + Number(s.totalAmount || 0), 0) || 0).toLocaleString('en-IN')}
                 </strong>
                 <span style={{ fontSize: '12px', color: 'var(--ss-forest-600)', marginTop: '4px', display: 'block' }}>
                   Across {completedSales.length} finalized retail transactions

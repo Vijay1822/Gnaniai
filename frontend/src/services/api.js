@@ -53,7 +53,7 @@ export function getAuthHeaders() {
 export async function registerDirect(payload) {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000);
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
     const response = await fetch(`${API_URL}/auth/register-direct`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -107,7 +107,7 @@ export async function registerDirect(payload) {
 export async function loginDirect(payload) {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000);
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
     const response = await fetch(`${API_URL}/auth/login-direct`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -160,7 +160,7 @@ export async function loginDirect(payload) {
 export async function syncUserWithBackend(userData) {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2500);
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
     const response = await fetch(`${API_URL}/auth/sync`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -208,7 +208,7 @@ export async function syncUserWithBackend(userData) {
 export async function loginAsDemoUser() {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2000);
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
     const response = await fetch(`${API_URL}/auth/demo`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -285,19 +285,19 @@ export const FALLBACK_DEMO_BUSINESS = {
 };
 
 export const OFFLINE_STARTER_PRODUCTS = [
-  { _id: 'prod_1', name: 'Amul Taaza Milk 500ml', brand: 'Amul', sku: 'MILK-001', category: 'Dairy', unit: 'packet', costPrice: 26, sellingPrice: 30, currentStock: 18, minimumStock: 8, targetStock: 30, image: '/products/amul_milk.jpg', trackExpiry: true, expiryDate: new Date(Date.now() + 86400000 * 4).toISOString() },
-  { _id: 'prod_2', name: 'India Gate Basmati Rice', brand: 'India Gate', sku: 'RICE-001', category: 'Staples', unit: 'kg', costPrice: 88, sellingPrice: 115, currentStock: 45, minimumStock: 15, targetStock: 60, image: '/products/basmati_rice.jpg', trackExpiry: false },
-  { _id: 'prod_3', name: 'Aashirvaad Shudh Chakki Atta', brand: 'Aashirvaad', sku: 'ATTA-001', category: 'Staples', unit: 'kg', costPrice: 42, sellingPrice: 52, currentStock: 13, minimumStock: 15, targetStock: 40, image: '/products/atta.jpg', trackExpiry: true, expiryDate: new Date(Date.now() + 86400000 * 22).toISOString() },
-  { _id: 'prod_4', name: 'Freedom Refined Sunflower Oil', brand: 'Freedom', sku: 'OIL-001', category: 'Grocery', unit: 'litre', costPrice: 128, sellingPrice: 155, currentStock: 6, minimumStock: 10, targetStock: 25, image: '/products/cooking_oil.jpg', trackExpiry: true, expiryDate: new Date(Date.now() + 86400000 * 90).toISOString() },
-  { _id: 'prod_5', name: 'Tata Salt Vacuum Evaporated', brand: 'Tata', sku: 'SALT-001', category: 'Grocery', unit: 'packet', costPrice: 22, sellingPrice: 28, currentStock: 50, minimumStock: 15, targetStock: 60, image: '/products/tata_salt.jpg', trackExpiry: false },
-  { _id: 'prod_6', name: 'Organic Tattva Toor Dal', brand: 'Organic Tattva', sku: 'DAL-001', category: 'Staples', unit: 'kg', costPrice: 140, sellingPrice: 175, currentStock: 25, minimumStock: 10, targetStock: 40, image: '/products/toor_dal.jpg', trackExpiry: false },
-  { _id: 'prod_7', name: 'Dabur Ashwagandha Churna 100g', brand: 'Dabur', sku: 'ASHW-001', category: 'PersonalCare', unit: 'box', costPrice: 165, sellingPrice: 210, currentStock: 28, minimumStock: 10, targetStock: 45, image: '/products/ashwagandha.jpg', trackExpiry: true, expiryDate: new Date(Date.now() + 86400000 * 90).toISOString() },
-  { _id: 'prod_8', name: 'Parle-G Gold Biscuits', brand: 'Parle', sku: 'SNK-001', category: 'Snacks', unit: 'packet', costPrice: 8, sellingPrice: 10, currentStock: 42, minimumStock: 20, targetStock: 80, image: '/products/parle_g.jpg', trackExpiry: true, expiryDate: new Date(Date.now() + 86400000 * 90).toISOString() },
-  { _id: 'prod_9', name: 'Madhur Pure Refined Sugar', brand: 'Madhur', sku: 'SUGR-001', category: 'Staples', unit: 'kg', costPrice: 41, sellingPrice: 48, currentStock: 4, minimumStock: 12, targetStock: 35, image: '/products/sugar.jpg', trackExpiry: false },
-  { _id: 'prod_10', name: 'Heritage Fresh Paneer Pack', brand: 'Heritage', sku: 'PANR-001', category: 'Dairy', unit: 'packet', costPrice: 75, sellingPrice: 95, currentStock: 3, minimumStock: 5, targetStock: 15, image: '/products/paneer.jpg', trackExpiry: true, expiryDate: new Date(Date.now() - 86400000 * 3).toISOString() },
-  { _id: 'prod_11', name: 'Tata Tea Gold Leaf Blend', brand: 'Tata Tea', sku: 'TEA-001', category: 'Beverages', unit: 'packet', costPrice: 110, sellingPrice: 140, currentStock: 22, minimumStock: 8, targetStock: 35, image: '/products/tata_tea.jpg', trackExpiry: false },
-  { _id: 'prod_12', name: 'Dettol Original Bathing Soap', brand: 'Dettol', sku: 'SOAP-001', category: 'PersonalCare', unit: 'piece', costPrice: 38, sellingPrice: 48, currentStock: 34, minimumStock: 12, targetStock: 50, image: '/products/dettol_soap.jpg', trackExpiry: false },
-  { _id: 'prod_13', name: 'Clinic Plus Strong & Long Shampoo', brand: 'Clinic Plus', sku: 'SHMP-001', category: 'PersonalCare', unit: 'bottle', costPrice: 85, sellingPrice: 110, currentStock: 19, minimumStock: 8, targetStock: 30, image: '/products/shampoo.jpg', trackExpiry: false },
+  { _id: '674a12bc0000000000000001', name: 'Amul Taaza Milk 500ml', brand: 'Amul', sku: 'MILK-001', category: 'Dairy', unit: 'packet', costPrice: 26, sellingPrice: 30, currentStock: 18, minimumStock: 8, targetStock: 30, image: '/products/amul_milk.jpg', trackExpiry: true, expiryDate: new Date(Date.now() + 86400000 * 4).toISOString() },
+  { _id: '674a12bc0000000000000002', name: 'India Gate Basmati Rice', brand: 'India Gate', sku: 'RICE-001', category: 'Staples', unit: 'kg', costPrice: 88, sellingPrice: 115, currentStock: 45, minimumStock: 15, targetStock: 60, image: '/products/basmati_rice.jpg', trackExpiry: false },
+  { _id: '674a12bc0000000000000003', name: 'Aashirvaad Shudh Chakki Atta', brand: 'Aashirvaad', sku: 'ATTA-001', category: 'Staples', unit: 'kg', costPrice: 42, sellingPrice: 52, currentStock: 13, minimumStock: 15, targetStock: 40, image: '/products/atta.jpg', trackExpiry: true, expiryDate: new Date(Date.now() + 86400000 * 22).toISOString() },
+  { _id: '674a12bc0000000000000004', name: 'Freedom Refined Sunflower Oil', brand: 'Freedom', sku: 'OIL-001', category: 'Grocery', unit: 'litre', costPrice: 128, sellingPrice: 155, currentStock: 6, minimumStock: 10, targetStock: 25, image: '/products/cooking_oil.jpg', trackExpiry: true, expiryDate: new Date(Date.now() + 86400000 * 90).toISOString() },
+  { _id: '674a12bc0000000000000005', name: 'Tata Salt Vacuum Evaporated', brand: 'Tata', sku: 'SALT-001', category: 'Grocery', unit: 'packet', costPrice: 22, sellingPrice: 28, currentStock: 50, minimumStock: 15, targetStock: 60, image: '/products/tata_salt.jpg', trackExpiry: false },
+  { _id: '674a12bc0000000000000006', name: 'Organic Tattva Toor Dal', brand: 'Organic Tattva', sku: 'DAL-001', category: 'Staples', unit: 'kg', costPrice: 140, sellingPrice: 175, currentStock: 25, minimumStock: 10, targetStock: 40, image: '/products/toor_dal.jpg', trackExpiry: false },
+  { _id: '674a12bc0000000000000007', name: 'Dabur Ashwagandha Churna 100g', brand: 'Dabur', sku: 'ASHW-001', category: 'PersonalCare', unit: 'box', costPrice: 165, sellingPrice: 210, currentStock: 28, minimumStock: 10, targetStock: 45, image: '/products/ashwagandha.jpg', trackExpiry: true, expiryDate: new Date(Date.now() + 86400000 * 90).toISOString() },
+  { _id: '674a12bc0000000000000008', name: 'Parle-G Gold Biscuits', brand: 'Parle', sku: 'SNK-001', category: 'Snacks', unit: 'packet', costPrice: 8, sellingPrice: 10, currentStock: 42, minimumStock: 20, targetStock: 80, image: '/products/parle_g.jpg', trackExpiry: true, expiryDate: new Date(Date.now() + 86400000 * 90).toISOString() },
+  { _id: '674a12bc0000000000000009', name: 'Madhur Pure Refined Sugar', brand: 'Madhur', sku: 'SUGR-001', category: 'Staples', unit: 'kg', costPrice: 41, sellingPrice: 48, currentStock: 4, minimumStock: 12, targetStock: 35, image: '/products/sugar.jpg', trackExpiry: false },
+  { _id: '674a12bc0000000000000010', name: 'Heritage Fresh Paneer Pack', brand: 'Heritage', sku: 'PANR-001', category: 'Dairy', unit: 'packet', costPrice: 75, sellingPrice: 95, currentStock: 3, minimumStock: 5, targetStock: 15, image: '/products/paneer.jpg', trackExpiry: true, expiryDate: new Date(Date.now() - 86400000 * 3).toISOString() },
+  { _id: '674a12bc0000000000000011', name: 'Tata Tea Gold Leaf Blend', brand: 'Tata Tea', sku: 'TEA-001', category: 'Beverages', unit: 'packet', costPrice: 110, sellingPrice: 140, currentStock: 22, minimumStock: 8, targetStock: 35, image: '/products/tata_tea.jpg', trackExpiry: false },
+  { _id: '674a12bc0000000000000012', name: 'Dettol Original Bathing Soap', brand: 'Dettol', sku: 'SOAP-001', category: 'PersonalCare', unit: 'piece', costPrice: 38, sellingPrice: 48, currentStock: 34, minimumStock: 12, targetStock: 50, image: '/products/dettol_soap.jpg', trackExpiry: false },
+  { _id: '674a12bc0000000000000013', name: 'Clinic Plus Strong & Long Shampoo', brand: 'Clinic Plus', sku: 'SHMP-001', category: 'PersonalCare', unit: 'bottle', costPrice: 85, sellingPrice: 110, currentStock: 19, minimumStock: 8, targetStock: 30, image: '/products/shampoo.jpg', trackExpiry: false },
 ];
 
 export const OFFLINE_STARTER_SUPPLIERS = [
@@ -440,7 +440,7 @@ export async function ensureBusinessInitialized() {
           }
           const query = storedId ? `?businessId=${encodeURIComponent(storedId)}` : '';
           const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 2000);
+          const timeoutId = setTimeout(() => controller.abort(), 12000);
           const response = await fetch(`${API_URL}/businesses/demo${query}`, {
             signal: controller.signal,
           });
@@ -480,7 +480,7 @@ export async function ensureBusinessInitialized() {
         : '';
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 1800);
+      const timeoutId = setTimeout(() => controller.abort(), 12000);
       const response = await fetch(`${API_URL}/businesses/demo${query}`, {
         signal: controller.signal,
       });
@@ -569,7 +569,7 @@ export async function getDashboardAnalytics(period = 'This week') {
   try {
     const businessId = await getActiveBusinessId();
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 6000);
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
     const response = await fetch(
       `${API_URL}/dashboard/analytics?businessId=${encodeURIComponent(
         businessId
@@ -626,7 +626,7 @@ export async function getProducts(includeArchived = false) {
   try {
     const businessId = await getActiveBusinessId();
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000);
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
     const response = await fetch(
       `${API_URL}/products?businessId=${encodeURIComponent(
         businessId
@@ -651,7 +651,7 @@ export async function getProducts(includeArchived = false) {
 export async function addProduct(productData) {
   const businessId = await getActiveBusinessId();
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 6000);
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
   try {
     const response = await fetch(`${API_URL}/products`, {
       method: 'POST',
@@ -908,8 +908,8 @@ export async function getInventoryAlerts() {
     return {
       expired: [
         {
-          _id: 'prod_10',
-          productId: 'prod_10',
+          _id: '674a12bc0000000000000010',
+          productId: '674a12bc0000000000000010',
           name: 'Heritage Fresh Paneer Pack',
           productName: 'Heritage Fresh Paneer Pack',
           currentStock: 3,
@@ -926,8 +926,8 @@ export async function getInventoryAlerts() {
       ],
       nearExpiry: [
         {
-          _id: 'prod_1',
-          productId: 'prod_1',
+          _id: '674a12bc0000000000000001',
+          productId: '674a12bc0000000000000001',
           name: 'Amul Taaza Milk 500ml',
           productName: 'Amul Taaza Milk 500ml',
           currentStock: 18,
@@ -1003,8 +1003,8 @@ export async function getInventoryAlerts() {
           suggestedSupplierId: 'sup_1',
         },
         {
-          _id: 'prod_10',
-          productId: 'prod_10',
+          _id: '674a12bc0000000000000010',
+          productId: '674a12bc0000000000000010',
           name: 'Heritage Fresh Paneer Pack',
           productName: 'Heritage Fresh Paneer Pack',
           currentStock: 3,
@@ -1078,7 +1078,7 @@ export async function getSales(filters = {}) {
     if (filters.endDate) params.append('endDate', filters.endDate);
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000);
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
     const response = await fetch(`${API_URL}/sales?${params.toString()}`, {
       headers: getAuthHeaders(),
       signal: controller.signal,
@@ -1099,7 +1099,7 @@ export async function getSalesSummary() {
   try {
     const businessId = await getActiveBusinessId();
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000);
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
     const response = await fetch(
       `${API_URL}/sales/summary?businessId=${encodeURIComponent(businessId)}`,
       {
@@ -1167,7 +1167,7 @@ export async function getSuppliers(search = '') {
     const params = new URLSearchParams({ businessId });
     if (search) params.append('search', search);
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2000);
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
     const response = await fetch(`${API_URL}/suppliers?${params}`, { signal: controller.signal });
     clearTimeout(timeoutId);
     const result = await response.json();
@@ -1346,7 +1346,7 @@ export async function getPurchaseOrders(status = 'All') {
     const params = new URLSearchParams({ businessId });
     if (status && status !== 'All') params.append('status', status);
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2000);
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
     const response = await fetch(`${API_URL}/purchase-orders?${params}`, { signal: controller.signal });
     clearTimeout(timeoutId);
     const result = await response.json();
@@ -1613,16 +1613,16 @@ export function getOfflineDemoDetective() {
     },
     lowStockProducts: lowStock,
     bestSellingProducts: [
-      { productId: 'prod_8', productName: 'Parle-G Gold Biscuits', unitsSold: 5, revenue: 50 },
-      { productId: 'prod_3', productName: 'Aashirvaad Shudh Chakki Atta', unitsSold: 5, revenue: 260 },
-      { productId: 'prod_2', productName: 'India Gate Basmati Rice', unitsSold: 2, revenue: 230 },
-      { productId: 'prod_4', productName: 'Freedom Refined Sunflower Oil', unitsSold: 1, revenue: 155 },
-      { productId: 'prod_11', productName: 'Tata Tea Gold Leaf Blend', unitsSold: 1, revenue: 140 },
+      { productId: '674a12bc0000000000000008', productName: 'Parle-G Gold Biscuits', unitsSold: 5, revenue: 50 },
+      { productId: '674a12bc0000000000000003', productName: 'Aashirvaad Shudh Chakki Atta', unitsSold: 5, revenue: 260 },
+      { productId: '674a12bc0000000000000002', productName: 'India Gate Basmati Rice', unitsSold: 2, revenue: 230 },
+      { productId: '674a12bc0000000000000004', productName: 'Freedom Refined Sunflower Oil', unitsSold: 1, revenue: 155 },
+      { productId: '674a12bc0000000000000011', productName: 'Tata Tea Gold Leaf Blend', unitsSold: 1, revenue: 140 },
     ],
     slowMovingProducts: [
-      { _id: 'prod_10', name: 'Heritage Fresh Paneer Pack', currentStock: 3, unit: 'packet', tiedCapital: 225 },
-      { _id: 'prod_7', name: 'Dabur Ashwagandha Churna 100g', currentStock: 28, unit: 'box', tiedCapital: 4620 },
-      { _id: 'prod_13', name: 'Clinic Plus Strong & Long Shampoo', currentStock: 19, unit: 'bottle', tiedCapital: 1615 },
+      { _id: '674a12bc0000000000000010', name: 'Heritage Fresh Paneer Pack', currentStock: 3, unit: 'packet', tiedCapital: 225 },
+      { _id: '674a12bc0000000000000007', name: 'Dabur Ashwagandha Churna 100g', currentStock: 28, unit: 'box', tiedCapital: 4620 },
+      { _id: '674a12bc0000000000000013', name: 'Clinic Plus Strong & Long Shampoo', currentStock: 19, unit: 'bottle', tiedCapital: 1615 },
     ],
     recommendations: [
       {
@@ -1669,7 +1669,7 @@ export async function getBusinessDetective() {
   try {
     const businessId = await getActiveBusinessId();
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2500);
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
     const response = await fetch(
       `${API_URL}/detective?businessId=${encodeURIComponent(businessId)}`,
       { signal: controller.signal }

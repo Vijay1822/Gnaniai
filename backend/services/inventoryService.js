@@ -62,10 +62,22 @@ async function applyStockOperation({
     throw err;
   }
 
-  const product = await Product.findOne({
-    _id: productId,
-    businessId,
-  }).session(session);
+  let product = null;
+  if (mongoose.Types.ObjectId.isValid(productId)) {
+    product = await Product.findOne({
+      _id: productId,
+      businessId,
+    }).session(session);
+  }
+  if (!product) {
+    product = await Product.findOne({
+      businessId,
+      $or: [
+        { sku: productId },
+        { barcode: productId },
+      ],
+    }).session(session);
+  }
 
   if (!product) {
     const err = new Error('Product not found');
@@ -297,10 +309,22 @@ async function undoInventoryTransaction({
     }
 
     const business = await Business.findById(businessId).session(session);
-    const product = await Product.findOne({
-      _id: original.productId,
-      businessId,
-    }).session(session);
+    let product = null;
+    if (mongoose.Types.ObjectId.isValid(original.productId)) {
+      product = await Product.findOne({
+        _id: original.productId,
+        businessId,
+      }).session(session);
+    }
+    if (!product) {
+      product = await Product.findOne({
+        businessId,
+        $or: [
+          { sku: original.productId },
+          { barcode: original.productId },
+        ],
+      }).session(session);
+    }
 
     if (!product) {
       const err = new Error('Associated product no longer exists.');

@@ -148,12 +148,11 @@ function generateUniqueSku(name) {
 }
 
 function isActionRisky(actionType, product, quantityAbs, business) {
-  if (business.confirmationMode === 'always') return true;
+  if (business?.confirmationMode === 'always') return true;
 
   const alwaysConfirmActions = new Set([
     'delete_product',
     'stock_remove',
-    'set_stock',
     'receive_purchase_order',
   ]);
   if (alwaysConfirmActions.has(actionType)) return true;
@@ -163,10 +162,16 @@ function isActionRisky(actionType, product, quantityAbs, business) {
   const current = Number(product?.currentStock || 0);
 
   if (actionType === 'stock_damaged' || actionType === 'stock_expired') {
-    return quantityAbs >= 5 || estimatedValue >= 500;
+    return quantityAbs >= 20 || estimatedValue >= 2000;
   }
-  if (quantityAbs >= 50 || estimatedValue >= 5000) return true;
-  if (current > 0 && quantityAbs > current * 0.5 && actionType !== 'stock_in') {
+  // For stock additions and direct stock updates via voice, allow standard business quantities
+  if (actionType === 'stock_in' || actionType === 'set_stock') {
+    // Only flag extreme quantities that look like erroneous data entry (e.g. >= 10,000 units or value >= ₹5,00,000)
+    if (quantityAbs >= 10000 || estimatedValue >= 500000) return true;
+    return false;
+  }
+  if (quantityAbs >= 500 || estimatedValue >= 25000) return true;
+  if (current > 0 && quantityAbs > current * 0.8 && actionType !== 'stock_in') {
     return true;
   }
   return false;
@@ -1873,14 +1878,14 @@ exports.processVoiceQuery = async (req, res) => {
 
     if (!products || products.length === 0) {
       products = [
-        { _id: 'prod_1', name: 'Ashirvaad Atta', brand: 'Aashirvaad', sku: 'ATTA-001', barcode: '8901725123456', category: 'Staples', unit: 'kg', costPrice: 42, sellingPrice: 52, currentStock: 18, minimumStock: 15, targetStock: 50, aliases: ['atta', 'aashirvaad'] },
-        { _id: 'prod_2', name: 'Basmati Rice', brand: 'India Gate', sku: 'RICE-001', barcode: '8901058000101', category: 'Staples', unit: 'kg', costPrice: 88, sellingPrice: 115, currentStock: 45, minimumStock: 15, targetStock: 60, aliases: ['rice', 'chawal'] },
-        { _id: 'prod_3', name: 'Tata Salt', brand: 'Tata', sku: 'SALT-001', barcode: '8901058000202', category: 'Staples', unit: 'packet', costPrice: 22, sellingPrice: 28, currentStock: 50, minimumStock: 10, targetStock: 60, aliases: ['salt', 'namak'] },
-        { _id: 'prod_4', name: 'Toor Dal', brand: 'Popular', sku: 'DAL-001', barcode: '8901058000303', category: 'Staples', unit: 'kg', costPrice: 140, sellingPrice: 168, currentStock: 25, minimumStock: 10, targetStock: 35, aliases: ['dal', 'tuvar dal'] },
-        { _id: 'prod_5', name: 'Fortune Sunflower Oil', brand: 'Fortune', sku: 'OIL-001', barcode: '8901058000404', category: 'EdibleOil', unit: 'litre', costPrice: 130, sellingPrice: 155, currentStock: 22, minimumStock: 10, targetStock: 35, aliases: ['oil', 'tel'] },
-        { _id: 'prod_6', name: 'Parle-G Gold Biscuits', brand: 'Parle', sku: 'PARLE-001', barcode: '8901719101010', category: 'Snacks', unit: 'packet', costPrice: 8, sellingPrice: 10, currentStock: 80, minimumStock: 20, targetStock: 100, aliases: ['biscuit', 'parle-g'] },
-        { _id: 'prod_7', name: 'Colgate Strong Teeth', brand: 'Colgate', sku: 'COLG-001', barcode: '8901314010101', category: 'PersonalCare', unit: 'piece', costPrice: 52, sellingPrice: 65, currentStock: 35, minimumStock: 12, targetStock: 50, aliases: ['toothpaste', 'colgate'] },
-        { _id: 'prod_8', name: 'Dabur Ashwagandha Churna', brand: 'Dabur', sku: 'ASHW-001', barcode: '8901207000215', category: 'PersonalCare', unit: 'box', costPrice: 165, sellingPrice: 210, currentStock: 28, minimumStock: 10, targetStock: 45, aliases: ['ashwagandha'] },
+        { _id: '674a12bc0000000000000001', name: 'Ashirvaad Atta', brand: 'Aashirvaad', sku: 'ATTA-001', barcode: '8901725123456', category: 'Staples', unit: 'kg', costPrice: 42, sellingPrice: 52, currentStock: 18, minimumStock: 15, targetStock: 50, aliases: ['atta', 'aashirvaad'] },
+        { _id: '674a12bc0000000000000002', name: 'Basmati Rice', brand: 'India Gate', sku: 'RICE-001', barcode: '8901058000101', category: 'Staples', unit: 'kg', costPrice: 88, sellingPrice: 115, currentStock: 45, minimumStock: 15, targetStock: 60, aliases: ['rice', 'chawal'] },
+        { _id: '674a12bc0000000000000003', name: 'Tata Salt', brand: 'Tata', sku: 'SALT-001', barcode: '8901058000202', category: 'Staples', unit: 'packet', costPrice: 22, sellingPrice: 28, currentStock: 50, minimumStock: 10, targetStock: 60, aliases: ['salt', 'namak'] },
+        { _id: '674a12bc0000000000000004', name: 'Toor Dal', brand: 'Popular', sku: 'DAL-001', barcode: '8901058000303', category: 'Staples', unit: 'kg', costPrice: 140, sellingPrice: 168, currentStock: 25, minimumStock: 10, targetStock: 35, aliases: ['dal', 'tuvar dal'] },
+        { _id: '674a12bc0000000000000005', name: 'Fortune Sunflower Oil', brand: 'Fortune', sku: 'OIL-001', barcode: '8901058000404', category: 'EdibleOil', unit: 'litre', costPrice: 130, sellingPrice: 155, currentStock: 22, minimumStock: 10, targetStock: 35, aliases: ['oil', 'tel'] },
+        { _id: '674a12bc0000000000000006', name: 'Parle-G Gold Biscuits', brand: 'Parle', sku: 'PARLE-001', barcode: '8901719101010', category: 'Snacks', unit: 'packet', costPrice: 8, sellingPrice: 10, currentStock: 80, minimumStock: 20, targetStock: 100, aliases: ['biscuit', 'parle-g'] },
+        { _id: '674a12bc0000000000000007', name: 'Colgate Strong Teeth', brand: 'Colgate', sku: 'COLG-001', barcode: '8901314010101', category: 'PersonalCare', unit: 'piece', costPrice: 52, sellingPrice: 65, currentStock: 35, minimumStock: 12, targetStock: 50, aliases: ['toothpaste', 'colgate'] },
+        { _id: '674a12bc0000000000000008', name: 'Dabur Ashwagandha Churna', brand: 'Dabur', sku: 'ASHW-001', barcode: '8901207000215', category: 'PersonalCare', unit: 'box', costPrice: 165, sellingPrice: 210, currentStock: 28, minimumStock: 10, targetStock: 45, aliases: ['ashwagandha'] },
       ];
     }
     if (!suppliers || suppliers.length === 0) {

@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const User = require('../models/User');
@@ -288,7 +289,16 @@ router.post('/sync', async (req, res) => {
       });
     }
 
-    if (mongoose.connection.readyState !== 1) {
+    if (mongoose.connection?.readyState !== 1) {
+      try {
+        const connectDB = require('../config/db');
+        await connectDB();
+      } catch (dbErr) {
+        console.warn('DB connect attempt in auth sync:', dbErr.message);
+      }
+    }
+
+    if (mongoose.connection?.readyState !== 1) {
       console.warn('MongoDB connection not ready for user sync, returning fast active session');
       const mockBiz = {
         _id: '6aef46cc9d8afd132180a54d',
@@ -320,10 +330,16 @@ router.post('/sync', async (req, res) => {
       });
     }
 
-    let user = await User.findOne({ firebaseUid });
+    let user = await User.findOne({
+      $or: [{ firebaseUid }, { email: email.toLowerCase().trim() }],
+    });
     let business = null;
 
     if (user) {
+      if (!user.firebaseUid && firebaseUid) {
+        user.firebaseUid = firebaseUid;
+        await user.save();
+      }
       business = await Business.findById(user.businessId);
     } else {
       // Create new business for the new shop owner

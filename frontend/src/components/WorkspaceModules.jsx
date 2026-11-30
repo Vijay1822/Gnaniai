@@ -152,7 +152,7 @@ export function DemandRadar({ onNavigate }) {
                   <div style={{ fontSize: '12px', color: '#777' }}>
                     Current: {rec.currentStock} {rec.unit} · 30-day sales:{' '}
                     {rec.soldLast30Days} {rec.unit} · Est. cost: ₹
-                    {rec.estimatedCost.toLocaleString('en-IN')}
+                    {Number(rec.estimatedCost || 0).toLocaleString('en-IN')}
                   </div>
                 </div>
                 <button
@@ -282,7 +282,7 @@ export function WhatIfSimulator() {
               <span>Monthly Profit Difference</span>
               <strong>
                 {simMargin - currentMargin >= 0 ? '+' : ''}₹
-                {((simMargin - currentMargin) * qty).toLocaleString('en-IN')}
+                {Number(((simMargin - currentMargin) * qty) || 0).toLocaleString('en-IN')}
               </strong>
               <GitCompare size={18} />
             </div>
@@ -336,17 +336,17 @@ export function KhataFinance() {
       <div className="catalog-stats">
         <div className="catalog-stat">
           <span>Completed Sales Revenue</span>
-          <strong>₹{totalSalesRev.toLocaleString('en-IN')}</strong>
+          <strong>₹{Number(totalSalesRev || 0).toLocaleString('en-IN')}</strong>
           <Wallet size={19} />
         </div>
         <div className="catalog-stat">
           <span>Customer Credit (Khata Due)</span>
-          <strong>₹{creditTotal.toLocaleString('en-IN')}</strong>
+          <strong>₹{Number(creditTotal || 0).toLocaleString('en-IN')}</strong>
           <span>{creditBills.length} credit bills</span>
         </div>
         <div className="catalog-stat">
           <span>Procurement Orders Spend</span>
-          <strong>₹{totalProcurement.toLocaleString('en-IN')}</strong>
+          <strong>₹{Number(totalProcurement || 0).toLocaleString('en-IN')}</strong>
           <Truck size={19} />
         </div>
       </div>
@@ -374,7 +374,7 @@ export function KhataFinance() {
                     <td><strong>{b.customerName}</strong></td>
                     <td>{b.customerPhone || '—'}</td>
                     <td>{new Date(b.saleDate).toLocaleDateString('en-IN')}</td>
-                    <td><strong>₹{b.totalAmount.toLocaleString('en-IN')}</strong></td>
+                    <td><strong>₹{Number(b.totalAmount || 0).toLocaleString('en-IN')}</strong></td>
                   </tr>
                 ))}
               </tbody>
