@@ -15,15 +15,16 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import MetricCard from './ui/MetricCard';
-import { getProducts } from '../services/api';
+import { getProducts, getCachedProducts } from '../services/api';
 
 export default function WhatIfSimulatorModule() {
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [selectedId, setSelectedId] = useState('');
+  const initialProducts = getCachedProducts() || [];
+  const [products, setProducts] = useState(() => initialProducts);
+  const [loading, setLoading] = useState(false);
+  const [selectedId, setSelectedId] = useState(() => initialProducts[0]?._id || '');
   
   // Interactive Simulation Parameters
-  const [simPrice, setSimPrice] = useState(0);
+  const [simPrice, setSimPrice] = useState(() => Number(initialProducts[0]?.sellingPrice || 100));
   const [volume, setVolume] = useState(100);
   const [costShiftPct, setCostShiftPct] = useState(0); // -20% to +20%
 

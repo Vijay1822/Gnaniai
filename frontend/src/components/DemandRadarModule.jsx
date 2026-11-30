@@ -28,7 +28,7 @@ import {
 export default function DemandRadarModule({ onNavigate }) {
   const [alerts, setAlerts] = useState(null);
   const [intel, setIntel] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState('');
   const [activeTab, setActiveTab] = useState('expiry'); // 'expiry' | 'replenish' | 'stockout'
 
@@ -40,7 +40,7 @@ export default function DemandRadarModule({ onNavigate }) {
 
   const loadData = async () => {
     try {
-      setLoading(true);
+      if (!alerts && !intel) setLoading(true);
       const [aRes, iRes] = await Promise.allSettled([
         getInventoryAlerts(),
         getProcurementIntelligence(),
@@ -101,7 +101,7 @@ export default function DemandRadarModule({ onNavigate }) {
   const lowStockList = alerts?.lowStock || [];
   const recommendations = intel?.recommendations || [];
 
-  if (loading) {
+  if (loading && !alerts && !intel) {
     return (
       <div className="ss-page-layout">
         <div className="catalog-empty" style={{ padding: '60px 20px', textAlign: 'center' }}>

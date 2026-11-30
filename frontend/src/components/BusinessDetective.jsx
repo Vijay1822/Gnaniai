@@ -17,13 +17,13 @@ import {
 import { getBusinessDetective, getOfflineDemoDetective } from '../services/api';
 
 function BusinessDetective({ onNavigate }) {
-  const [analysis, setAnalysis] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [analysis, setAnalysis] = useState(() => getOfflineDemoDetective());
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const loadAnalysis = async () => {
     try {
-      setLoading(true);
+      if (!analysis) setLoading(true);
       setError('');
       const data = await getBusinessDetective();
       setAnalysis(data || getOfflineDemoDetective());

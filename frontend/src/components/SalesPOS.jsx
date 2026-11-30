@@ -58,8 +58,12 @@ const STARTER_CART_ITEMS = [
   },
 ];
 
-function SalesPOS() {
+function SalesPOS({ business }) {
   const { lang, t } = useLanguage();
+  const shopName = business?.businessName || business?.storeName || 'StockSaathi Kirana Store';
+  const shopAddress = business?.address || 'Main Road, Market Yard';
+  const shopPhone = business?.phone || '';
+
   const [products, setProducts] = useState(() => getCachedProducts() || []);
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState(STARTER_CART_ITEMS);
@@ -357,7 +361,7 @@ function SalesPOS() {
         saleDate: createdSale.saleDate || new Date().toISOString(),
       });
       setMessage(
-        `Bill ${invNum} completed! Total: ₹${totalPaid.toLocaleString('en-IN')} (${paymentMethod})`
+        `${shopName} · Bill ${invNum} completed! Total: ₹${totalPaid.toLocaleString('en-IN')} (${paymentMethod})`
       );
       setMessageType('success');
 
@@ -413,7 +417,14 @@ function SalesPOS() {
         <div className="modal-backdrop">
           <div className="modal-card invoice-modal">
             <div className="modal-header">
-              <h3>Invoice {lastReceipt.invoiceNumber}</h3>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: 'var(--ss-forest-900)' }}>
+                  {shopName}
+                </h3>
+                <span style={{ fontSize: '12.5px', color: 'var(--ss-cream-600)', fontWeight: 600 }}>
+                  Bill / Invoice: {lastReceipt.invoiceNumber}
+                </span>
+              </div>
               <button
                 className="catalog-icon-button"
                 onClick={() => setLastReceipt(null)}
@@ -422,7 +433,18 @@ function SalesPOS() {
               </button>
             </div>
             <div className="invoice-body">
+              <div style={{ textAlign: 'center', paddingBottom: '12px', borderBottom: '1px dashed var(--ss-cream-300)', marginBottom: '12px' }}>
+                <h2 style={{ margin: '0 0 2px', fontSize: '20px', fontWeight: 800, color: 'var(--ss-forest-900)' }}>{shopName}</h2>
+                {shopAddress && <div style={{ fontSize: '12px', color: 'var(--ss-cream-600)' }}>{shopAddress}</div>}
+                {shopPhone && <div style={{ fontSize: '12px', color: 'var(--ss-cream-600)' }}>Ph: {shopPhone}</div>}
+                <div style={{ marginTop: '6px', display: 'inline-block', padding: '3px 10px', borderRadius: '6px', background: 'var(--ss-cream-200)', fontSize: '12px', fontWeight: 700, color: 'var(--ss-forest-800)' }}>
+                  Retail Bill / Tax Invoice: {lastReceipt.invoiceNumber}
+                </div>
+              </div>
               <div className="invoice-meta">
+                <div>
+                  <strong>Store:</strong> {shopName}
+                </div>
                 <div>
                   <strong>Customer:</strong> {lastReceipt.customerName}
                 </div>

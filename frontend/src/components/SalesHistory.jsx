@@ -21,23 +21,24 @@ import {
   getSalesSummary,
   returnOrCancelSale,
   getSalesReportCsvUrl,
+  getCachedSales,
 } from '../services/api';
 
 function SalesHistory() {
-  const [sales, setSales] = useState([]);
+  const [sales, setSales] = useState(() => getCachedSales() || []);
   const [summary, setSummary] = useState(null);
   const [paymentFilter, setPaymentFilter] = useState('All');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [selectedSale, setSelectedSale] = useState(null);
 
   const loadSales = async () => {
     try {
-      setLoading(true);
+      if (!sales.length) setLoading(true);
       setError('');
 
       const [salesData, summaryData] = await Promise.all([

@@ -797,7 +797,7 @@ function Dashboard({
               )}
               {resolvedPage === 'Sales & POS' && (
                 <>
-                  <SalesPOS />
+                  <SalesPOS business={business} />
                   <SalesHistory />
                 </>
               )}
@@ -864,6 +864,29 @@ function App() {
       setBusiness(authBusiness);
     }
   }, [authBusiness]);
+
+  // Pre-load all lazy section chunks in idle time for zero switching latency
+  useEffect(() => {
+    const warmCache = () => {
+      import('./components/SalesPOS');
+      import('./components/ProductInventory');
+      import('./components/SuppliersProcurement');
+      import('./components/KhataFinanceModule');
+      import('./components/SalesHistory');
+      import('./components/StockIntelligence');
+      import('./components/BusinessDetective');
+      import('./components/DemandRadarModule');
+      import('./components/WhatIfSimulatorModule');
+      import('./components/StoreSettingsModule');
+      import('./components/AIVoiceWorkspace');
+      import('./components/BranchOperationsModule');
+    };
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      window.requestIdleCallback(warmCache);
+    } else {
+      setTimeout(warmCache, 200);
+    }
+  }, []);
 
   // When user logs in or is already authenticated, go to workspace
   useEffect(() => {
