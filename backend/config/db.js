@@ -13,7 +13,7 @@ const connectDB = async () => {
     if (mongoose.connection.readyState >= 1) return mongoose.connection;
   }
 
-  const mongoUri = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/stocksaathi';
+  const mongoUri = process.env.MONGODB_URI || process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/stocksaathi';
   try {
     isConnecting = true;
     const conn = await mongoose.connect(mongoUri, {

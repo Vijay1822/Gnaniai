@@ -36,9 +36,9 @@ const groq = isGroqConfigured
       maxRetries: 0,
     })
   : null;
-const MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
+const MODEL = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
 const FALLBACK_MODELS = Array.from(
-  new Set([MODEL, 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b'])
+  new Set([MODEL, 'llama-3.1-8b-instant', 'mixtral-8x7b-32768'])
 );
 
 async function createGroqCompletionWithFallback(params) {
