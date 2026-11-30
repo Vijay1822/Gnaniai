@@ -22,6 +22,7 @@ import {
   sendVoiceTTS,
   undoInventoryTransaction,
 } from '../services/api';
+import { voicePlayback, prepareTextForSpeech } from '../services/voicePlaybackController';
 
 const convertToWav = async (audioBlob) => {
   const audioContext = new AudioContext();
@@ -117,10 +118,14 @@ function AIVoiceWorkspace({ onNavigate }) {
     });
 
     return () => {
-      if (activeAudioRef.current) {
-        activeAudioRef.current.pause();
-      }
+      voicePlayback.stopAllAudio();
     };
+  }, []);
+
+  useEffect(() => {
+    return voicePlayback.subscribe((s) => {
+      setIsSpeaking(s.isSpeaking);
+    });
   }, []);
 
   const appendHistory = (role, text, statusBadge = '') => {
@@ -140,41 +145,9 @@ function AIVoiceWorkspace({ onNavigate }) {
   };
 
   const handleSpeak = async (textOverride = '') => {
-    const speechText = cleanTextForSpeech(textOverride || aiResponse);
-    if (!speechText) return;
-
-    try {
-      if (activeAudioRef.current) {
-        activeAudioRef.current.pause();
-      }
-      setIsSpeaking(true);
-
-      const result = await sendVoiceTTS(speechText, 'en-IN', 'Shivani');
-      const audioBytes = Uint8Array.from(atob(result.audio), (char) =>
-        char.charCodeAt(0)
-      );
-      const audioBlob = new Blob([audioBytes], {
-        type: result.contentType || 'audio/mpeg',
-      });
-      const audioUrl = URL.createObjectURL(audioBlob);
-      const audio = new Audio(audioUrl);
-      activeAudioRef.current = audio;
-
-      audio.onended = () => {
-        URL.revokeObjectURL(audioUrl);
-        setIsSpeaking(false);
-      };
-
-      audio.onerror = () => {
-        URL.revokeObjectURL(audioUrl);
-        setIsSpeaking(false);
-      };
-
-      await audio.play();
-    } catch (err) {
-      setIsSpeaking(false);
-      console.warn('TTS playback note:', err.message);
-    }
+    const raw = textOverride || aiResponse;
+    if (!raw) return;
+    await voicePlayback.speak(raw, { lang: 'en' });
   };
 
   const applyBrainResult = async (result, userText) => {
@@ -223,6 +196,10 @@ function AIVoiceWorkspace({ onNavigate }) {
       );
 
       if (result.intent === 'billing_draft' && result.draftBill) {
+        window.__STOCKSAATHI_PENDING_DRAFT_BILL = result.draftBill;
+        try {
+          sessionStorage.setItem('stocksaathi_draft_bill', JSON.stringify(result.draftBill));
+        } catch (_) {}
         window.dispatchEvent(
           new CustomEvent('stocksaathi-load-draft-bill', {
             detail: result.draftBill,

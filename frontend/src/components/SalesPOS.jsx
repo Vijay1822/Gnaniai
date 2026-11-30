@@ -21,6 +21,7 @@ import {
 import { getProducts, createSale, getCachedProducts, getCachedBusiness } from '../services/api';
 import BarcodeScannerModal from './BarcodeScannerModal';
 import { useLanguage } from '../context/LanguageContext';
+import { calculateBillTotals, calculateLineTotal } from '../utils/billingUtils';
 import { getProductImageUrl } from '../services/productImages';
 
 const CONTINUOUS_UNITS = new Set(['kg', 'g', 'litre', 'liter', 'ml']);
@@ -105,43 +106,85 @@ function SalesPOS({ business }) {
     window.addEventListener('stocksaathi-data-updated', loadProducts);
 
     const handleLoadDraftBill = (e) => {
-      const draft = e.detail;
-      if (!draft || !Array.isArray(draft.items)) return;
+      const draft = e?.detail || e;
+      if (!draft) return;
       if (draft.customerName) setCustomerName(draft.customerName);
 
+      if (draft.action === 'clear') {
+        setCart([]);
+        setMessage('Bill cleared by Voice Assistant.');
+        setMessageType('info');
+        return;
+      }
+
+      if (!Array.isArray(draft.items)) return;
+
       setCart((currentCart) => {
-        const nextCart = [...currentCart];
+        let nextCart = [...currentCart];
         for (const it of draft.items) {
           const pId = String(it.productId);
-          const existingIdx = nextCart.findIndex((c) => String(c.productId) === pId);
+          const itNameLower = String(it.name || '').toLowerCase().trim();
+          const existingIdx = nextCart.findIndex(
+            (c) => String(c.productId) === pId || (itNameLower && String(c.name || '').toLowerCase().trim() === itNameLower)
+          );
+
           if (existingIdx >= 0) {
             if (it.action === 'remove') {
               nextCart.splice(existingIdx, 1);
             } else if (it.action === 'update') {
-              nextCart[existingIdx] = { ...nextCart[existingIdx], quantity: it.quantity };
-            } else {
+              const updatedPrice = Number(it.price || nextCart[existingIdx].price || 0);
+              const updatedQty = Number(it.quantity || 1);
               nextCart[existingIdx] = {
                 ...nextCart[existingIdx],
-                quantity: nextCart[existingIdx].quantity + it.quantity,
+                quantity: updatedQty,
+                price: updatedPrice,
+                subtotal: calculateLineTotal(updatedQty, updatedPrice),
+              };
+            } else {
+              const updatedPrice = Number(it.price || nextCart[existingIdx].price || 0);
+              const updatedQty = Number(nextCart[existingIdx].quantity || 0) + Number(it.quantity || 1);
+              nextCart[existingIdx] = {
+                ...nextCart[existingIdx],
+                quantity: updatedQty,
+                price: updatedPrice,
+                subtotal: calculateLineTotal(updatedQty, updatedPrice),
               };
             }
           } else if (it.action !== 'remove') {
+            const itemPrice = Number(it.price || 0);
+            const itemQty = Number(it.quantity || 1);
             nextCart.push({
               productId: it.productId,
               name: it.name,
-              price: it.price,
-              unit: it.unit,
+              price: itemPrice,
+              unit: it.unit || 'unit',
               availableStock: it.currentStock !== undefined ? it.currentStock : 999,
-              quantity: it.quantity,
+              quantity: itemQty,
+              subtotal: calculateLineTotal(itemQty, itemPrice),
+              image: it.image || undefined,
             });
           }
         }
         return nextCart;
       });
 
-      setMessage('Draft bill loaded from Voice Assistant. Review items and confirm payment below.');
+      setMessage('Draft bill updated from Voice Assistant. You can edit quantities, add products, or complete payment below.');
       setMessageType('success');
     };
+
+    // Check if a pending voice draft bill was loaded while this component was mounting/navigating
+    if (typeof window !== 'undefined' && window.__STOCKSAATHI_PENDING_DRAFT_BILL) {
+      handleLoadDraftBill(window.__STOCKSAATHI_PENDING_DRAFT_BILL);
+      window.__STOCKSAATHI_PENDING_DRAFT_BILL = null;
+    } else {
+      try {
+        const stored = sessionStorage.getItem('stocksaathi_draft_bill');
+        if (stored) {
+          handleLoadDraftBill(JSON.parse(stored));
+          sessionStorage.removeItem('stocksaathi_draft_bill');
+        }
+      } catch (_) {}
+    }
 
     window.addEventListener('stocksaathi-load-draft-bill', handleLoadDraftBill);
 
@@ -269,23 +312,10 @@ function SalesPOS({ business }) {
     [cart]
   );
 
-  const subtotal = useMemo(
-    () =>
-      cart.reduce((total, item) => total + item.quantity * item.price, 0),
-    [cart]
+  const { subtotal, discountAmount, totalAmount } = useMemo(
+    () => calculateBillTotals(cart, discountType, discountValue),
+    [cart, discountType, discountValue]
   );
-
-  const discountAmount = useMemo(() => {
-    const val = Number(discountValue) || 0;
-    if (val <= 0 || discountType === 'none') return 0;
-    if (discountType === 'flat') return Math.min(subtotal, val);
-    if (discountType === 'percent') {
-      return Math.min(subtotal, (subtotal * Math.min(val, 100)) / 100);
-    }
-    return 0;
-  }, [subtotal, discountType, discountValue]);
-
-  const totalAmount = Math.max(0, subtotal - discountAmount);
 
   // Counter Margin Guard
   const totalCost = useMemo(

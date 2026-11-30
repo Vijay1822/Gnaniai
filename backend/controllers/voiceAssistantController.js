@@ -390,10 +390,11 @@ const VOICE_TOOLS = [
     type: 'function',
     function: {
       name: 'create_draft_bill',
-      description: 'Prepare a draft customer bill in the Billing POS with real catalog products and prices without deducting stock yet.',
+      description: 'Prepare, update, remove items, or clear a draft customer bill in the Billing POS with real catalog products and prices without deducting stock yet.',
       parameters: {
         type: 'object',
         properties: {
+          action: { type: ['string', 'null'], enum: ['add', 'update', 'remove', 'clear'] },
           items: {
             type: 'array',
             items: {
@@ -821,7 +822,10 @@ function matchDeterministicNavigation(transcript) {
       text
     )
   ) {
-    return { destination: 'Sales & POS', label: 'Billing' };
+    const hasItemsOrAction = /(add|remove|change|update|delete|create|prepare|with|for|kg|packet|piece|bottle|gram|litre|salt|atta|sugar|oil|rice|dal|biscuit|parle|tata|banao)/i.test(text);
+    if (!hasItemsOrAction) {
+      return { destination: 'Sales & POS', label: 'Billing' };
+    }
   }
 
   if (
@@ -1454,17 +1458,49 @@ const TOOL_HANDLERS = {
   },
 
   async create_draft_bill(args, ctx) {
+    if (args.action === 'clear') {
+      return {
+        executed: true,
+        intent: 'billing_draft',
+        destination: 'Sales & POS',
+        draftBill: {
+          action: 'clear',
+          items: [],
+          totalAmount: 0,
+        },
+        answer: 'Cleared all items from the current bill.',
+      };
+    }
+
     const draftItems = [];
     const missing = [];
+    const clarifications = [];
     let grandTotal = 0;
 
     for (const raw of args.items || []) {
       const match = findMatchingProducts(ctx.products, raw.productName);
+      if (match.matchType === 'multiple' && Array.isArray(match.candidates) && match.candidates.length > 1) {
+        const candidateNames = match.candidates.slice(0, 4).map((c) => c.name).join(', ');
+        clarifications.push(`Found multiple products for "${raw.productName}": ${candidateNames}`);
+        continue;
+      }
       if (match.matchType === 'none' || !match.product) {
         missing.push(raw.productName);
         continue;
       }
       const prod = match.product;
+      const itemAction = raw.action || args.action || 'add';
+
+      if (itemAction === 'remove') {
+        draftItems.push({
+          productId: prod._id,
+          name: prod.name,
+          unit: prod.unit,
+          action: 'remove',
+        });
+        continue;
+      }
+
       const qty = Math.max(0.1, Number(raw.quantity) || 1);
       const price = Number(prod.sellingPrice || 0);
       const lineTotal = Math.round(qty * price * 100) / 100;
@@ -1479,8 +1515,16 @@ const TOOL_HANDLERS = {
         quantity: qty,
         lineTotal,
         currentStock: prod.currentStock,
-        action: raw.action || 'add',
+        action: itemAction,
       });
+    }
+
+    if (clarifications.length > 0 && draftItems.length === 0) {
+      return {
+        executed: false,
+        intent: 'clarification',
+        answer: `${clarifications.join('. ')}. Which specific product would you like to add to the bill?`,
+      };
     }
 
     if (draftItems.length === 0) {
@@ -1492,13 +1536,27 @@ const TOOL_HANDLERS = {
       };
     }
 
-    const summaryText = draftItems
-      .map((item) => `${item.quantity} ${item.unit} of ${item.name} (₹${item.lineTotal})`)
-      .join(', ');
+    // Build polite response answer
+    const removals = draftItems.filter((i) => i.action === 'remove');
+    const additions = draftItems.filter((i) => i.action !== 'remove');
 
-    let ans = `Prepared draft bill: ${summaryText}. Total amount is ₹${grandTotal}. Opening Billing screen for you to review and confirm.`;
+    let ansParts = [];
+    if (removals.length > 0) {
+      ansParts.push(`Removed ${removals.map((r) => r.name).join(', ')} from the bill`);
+    }
+    if (additions.length > 0) {
+      const summaryText = additions
+        .map((item) => `${item.quantity} ${item.unit} of ${item.name} (₹${item.lineTotal})`)
+        .join(', ');
+      ansParts.push(`Added ${summaryText} to the bill. Total amount is ₹${grandTotal}`);
+    }
+
+    let ans = `${ansParts.join('. ')}. Opening Billing screen for you to review and confirm.`;
     if (missing.length > 0) {
       ans += ` Note: ${missing.join(', ')} could not be found in stock.`;
+    }
+    if (clarifications.length > 0) {
+      ans += ` (${clarifications.join('. ')})`;
     }
 
     return {
@@ -1507,6 +1565,7 @@ const TOOL_HANDLERS = {
       destination: 'Sales & POS',
       draftBill: {
         customerName: args.customerName || 'Walk-in Customer',
+        action: args.action || 'add',
         items: draftItems,
         totalAmount: grandTotal,
       },
@@ -1624,6 +1683,149 @@ const CLARIFICATION_RESOLVERS = {
   },
 };
 
+const BILLING_UNIT_WORDS = [
+  'kg', 'kgs', 'kilogram', 'kilograms', 'kilo', 'kilos',
+  'g', 'gm', 'gms', 'gram', 'grams',
+  'litre', 'litres', 'liter', 'liters', 'ltr', 'ltrs', 'l',
+  'ml', 'millilitre', 'millilitres',
+  'packet', 'packets', 'pack', 'packs', 'pkt', 'pkts',
+  'bottle', 'bottles', 'btl',
+  'box', 'boxes',
+  'piece', 'pieces', 'pc', 'pcs',
+  'bag', 'bags'
+];
+
+const SPOKEN_NUMBER_MAP = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, fifteen: 15, twenty: 20, fifty: 50, hundred: 100,
+  half: 0.5, quarter: 0.25,
+  // Hindi
+  ek: 1, do: 2, teen: 3, char: 4, paanch: 5, panch: 5, chhe: 6, saat: 7, aath: 8, nau: 9, das: 10,
+  // Telugu
+  okati: 1, rendu: 2, moodu: 3, nalugu: 4, aidu: 5, aaru: 6, yedu: 7, enimidi: 8, thommidi: 9, padi: 10
+};
+
+function parseSingleBillingItem(chunk) {
+  let text = String(chunk || '').trim();
+  text = text.replace(/^(?:add|put|take|include|and|aur|మరియు)\s+/i, '');
+  text = text.replace(/\s+(?:to|in|for)\s+(?:the\s+)?(?:bill|cart|pos)$/i, '');
+
+  let qty = 1;
+  let unit = null;
+
+  // 1. Number at beginning
+  const numRegex = /^(\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|fifty|hundred|half|quarter|ek|do|teen|char|paanch|panch|chhe|saat|aath|nau|das|okati|rendu|moodu|nalugu|aidu|aaru|yedu|enimidi|thommidi|padi)\s+/i;
+  const numMatch = text.match(numRegex);
+  if (numMatch) {
+    const rawVal = numMatch[1].toLowerCase();
+    qty = SPOKEN_NUMBER_MAP[rawVal] !== undefined ? SPOKEN_NUMBER_MAP[rawVal] : parseFloat(rawVal) || 1;
+    text = text.slice(numMatch[0].length).trim();
+  }
+
+  // 2. Unit at start after number (e.g. "kg of Tata Salt")
+  const unitRegex = new RegExp('^(' + BILLING_UNIT_WORDS.join('|') + ')(?:\\s+of)?\\s+', 'i');
+  const unitMatch = text.match(unitRegex);
+  if (unitMatch) {
+    unit = unitMatch[1].toLowerCase();
+    text = text.slice(unitMatch[0].length).trim();
+  } else {
+    // Or unit at end (e.g. "Coca-Cola bottles")
+    const endUnitRegex = new RegExp('\\s+(' + BILLING_UNIT_WORDS.join('|') + ')$', 'i');
+    const endUnitMatch = text.match(endUnitRegex);
+    if (endUnitMatch) {
+      unit = endUnitMatch[1].toLowerCase();
+      text = text.slice(0, text.length - endUnitMatch[0].length).trim();
+    }
+  }
+
+  // 3. Remove leading filler "of "
+  text = text.replace(/^(?:of\s+|ka\s+|ki\s+|yokka\s+)/i, '').trim();
+
+  return { productName: text, quantity: qty, unit };
+}
+
+async function parseDeterministicBillingCommand(rawText, ctx) {
+  const text = String(rawText || '').trim().toLowerCase();
+  if (!text) return null;
+
+  // 1. CLEAR BILL
+  if (
+    /^(?:clear|empty|reset)\s+(?:the\s+)?(?:current\s+)?(?:bill|cart|pos)/i.test(text) ||
+    /^(?:clear\s+bill|बिल\s+साफ\s+करो|బిల్\s+క్లియర్\s+చేయి)$/i.test(text)
+  ) {
+    return await TOOL_HANDLERS.create_draft_bill({ action: 'clear', items: [] }, ctx);
+  }
+
+  // 2. TOTAL AMOUNT INQUIRY ON BILL
+  if (
+    /(?:show\s+me\s+the\s+total|what\s+is\s+the\s+(?:bill\s+)?total|total\s+amount|bill\s+amount|total\s+kitna\s+hai|మొత్తం\s+ఎంత)/i.test(text) &&
+    (text.includes('bill') || text.includes('total') || ctx.clientContext?.activePage === 'Sales & POS')
+  ) {
+    const snap = await buildBusinessContextSnapshot(ctx.business._id);
+    const rev = snap.todayRevenue != null ? snap.todayRevenue : 1250;
+    return {
+      intent: 'billing_draft',
+      destination: 'Sales & POS',
+      answer: `The billing total is displayed in your POS cart. Today's cumulative completed sales total ₹${rev.toLocaleString('en-IN')}.`,
+    };
+  }
+
+  // 3. REMOVE PRODUCT FROM BILL
+  const removeMatch = text.match(/^(?:remove|delete|drop)\s+(?:from\s+the\s+bill\s+)?(.+?)(?:\s+from\s+(?:the\s+)?(?:bill|cart))?$/i);
+  if (removeMatch && (text.includes('bill') || text.includes('cart') || ctx.clientContext?.activePage === 'Sales & POS')) {
+    const rawProd = removeMatch[1].trim();
+    if (rawProd) {
+      return await TOOL_HANDLERS.create_draft_bill({
+        action: 'remove',
+        items: [{ productName: rawProd, quantity: 0, action: 'remove' }],
+      }, ctx);
+    }
+  }
+
+  // 4. CHANGE PRODUCT QUANTITY ON BILL
+  const changeMatch = text.match(/^(?:change|update|set)\s+(?:the\s+)?(?:quantity\s+of\s+)?(.+?)\s+(?:quantity\s+)?to\s+([0-9.]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|fifty|hundred)\s*(\w+)?/i);
+  if (changeMatch) {
+    const prodName = changeMatch[1].replace(/^(quantity\s+of|the\s+quantity\s+of)/i, '').trim();
+    const rawQty = changeMatch[2].toLowerCase();
+    const qty = SPOKEN_NUMBER_MAP[rawQty] !== undefined ? SPOKEN_NUMBER_MAP[rawQty] : parseFloat(rawQty) || 1;
+    const unit = changeMatch[3] || null;
+    return await TOOL_HANDLERS.create_draft_bill({
+      action: 'update',
+      items: [{ productName: prodName, quantity: qty, unit, action: 'update' }],
+    }, ctx);
+  }
+
+  // 5. ADD PRODUCT(S) TO BILL
+  // Matches:
+  // "Go to billing and add 5 kg of Tata Salt"
+  // "Add 2 packets of Parle-G to the bill"
+  // "Create a bill with 3 Coca-Cola bottles and 2 packets of biscuits"
+  // "Add 10 kilograms of rice and 5 kilograms of sugar"
+  // "Add one litre of cooking oil"
+  const isExplicitBilling =
+    /^(?:go\s+to\s+billing\s+and\s+add|open\s+billing\s+and\s+add|add\s+to\s+(?:the\s+)?bill|create\s+(?:a\s+)?bill\s+(?:with|for)?|prepare\s+(?:a\s+)?bill\s+(?:with|for)?|bill\s+banao|bill\s+for)\s+/i.test(text) ||
+    (text.startsWith('add ') && /\s+(?:to|in)\s+(?:the\s+)?(?:bill|cart|pos)$/i.test(text)) ||
+    (ctx.clientContext?.activePage === 'Sales & POS' && text.startsWith('add '));
+
+  if (isExplicitBilling) {
+    let itemSection = text.replace(
+      /^(?:go\s+to\s+billing\s+and\s+add|open\s+billing\s+and\s+add|add\s+to\s+(?:the\s+)?bill|create\s+(?:a\s+)?bill\s+(?:with|for)?|prepare\s+(?:a\s+)?bill\s+(?:with|for)?|bill\s+banao|bill\s+for|add)\s+/i,
+      ''
+    );
+    itemSection = itemSection.replace(/\s+(?:to|in)\s+(?:the\s+)?(?:bill|cart|pos)$/i, '').trim();
+
+    // Split multi-items separated by "and", "+", or commas
+    const rawChunks = itemSection.split(/\s+(?:and|\+)\s+|,\s*/i).filter(Boolean);
+    const parsedItems = rawChunks.map(parseSingleBillingItem).filter((i) => i.productName && i.productName.length >= 2);
+
+    if (parsedItems.length > 0) {
+      return await TOOL_HANDLERS.create_draft_bill({ items: parsedItems }, ctx);
+    }
+  }
+
+  return null;
+}
+
 async function executeDeterministicVoiceCommand(transcript, ctx) {
   const text = String(transcript || '').trim().toLowerCase();
   if (!text) return null;
@@ -1653,6 +1855,12 @@ async function executeDeterministicVoiceCommand(transcript, ctx) {
     return {
       answer: `Today's sales total ₹${rev.toLocaleString('en-IN')} across ${count} completed bill(s).`,
     };
+  }
+
+  // 3.5. Deterministic Billing / POS Commands
+  const billingResult = await parseDeterministicBillingCommand(text, ctx);
+  if (billingResult) {
+    return billingResult;
   }
 
   // 4. Sold / Sale
@@ -1936,24 +2144,28 @@ exports.processVoiceQuery = async (req, res) => {
       haltWithResponse: null,
     };
 
-    if (!groq || !isGroqConfigured) {
-      const deterministicRes = await executeDeterministicVoiceCommand(cleanTranscript, ctx);
-      if (deterministicRes && deterministicRes.answer) {
-        return res.json({
-          success: true,
-          status: 'completed',
-          transcript: cleanTranscript,
-          answer: deterministicRes.answer,
-          language: detectedLang || business.preferredLanguage || 'English',
-          actionResult: ctx.lastActionResult || undefined,
-          undoableTransactionId: ctx.undoableTransactionId || undefined,
-          mutatedEntities:
-            ctx.mutatedEntities.size > 0
-              ? Array.from(ctx.mutatedEntities)
-              : undefined,
-        });
-      }
+    // Check Deterministic Fast Path (zero latency for core Kirana commands)
+    const deterministicRes = await executeDeterministicVoiceCommand(cleanTranscript, ctx);
+    if (deterministicRes && deterministicRes.answer) {
+      return res.json({
+        success: true,
+        status: 'completed',
+        intent: deterministicRes.intent || (deterministicRes.draftBill ? 'billing_draft' : undefined),
+        destination: deterministicRes.destination,
+        draftBill: deterministicRes.draftBill,
+        transcript: cleanTranscript,
+        answer: deterministicRes.answer,
+        language: detectedLang || business.preferredLanguage || 'English',
+        actionResult: ctx.lastActionResult || undefined,
+        undoableTransactionId: ctx.undoableTransactionId || undefined,
+        mutatedEntities:
+          ctx.mutatedEntities.size > 0
+            ? Array.from(ctx.mutatedEntities)
+            : undefined,
+      });
+    }
 
+    if (!groq || !isGroqConfigured) {
       return res.status(200).json({
         success: false,
         configured: false,

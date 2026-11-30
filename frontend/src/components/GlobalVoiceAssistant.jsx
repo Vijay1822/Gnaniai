@@ -30,6 +30,7 @@ import {
   sendVoiceSTT,
 } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
+import { voicePlayback, prepareTextForSpeech } from '../services/voicePlaybackController';
 
 const QUICK_COMMANDS = [
   'Add 5 kg of Ashirvaad atta',
@@ -54,7 +55,11 @@ export default function GlobalVoiceAssistant({
   // Strict lifecycle state machine: 'IDLE' | 'REQUESTING_PERMISSION' | 'LISTENING' | 'PROCESSING' | 'SPEAKING' | 'ERROR'
   const [voiceState, setVoiceState] = useState('IDLE');
   const [statusMessage, setStatusMessage] = useState('');
-  const [audioMuted, setAudioMuted] = useState(false);
+  
+  // Connect to centralized VoicePlaybackController
+  const [playbackState, setPlaybackState] = useState(voicePlayback.getState());
+  const audioMuted = playbackState.isMuted;
+
   const [messages, setMessages] = useState([
     {
       role: 'assistant',
@@ -67,7 +72,6 @@ export default function GlobalVoiceAssistant({
   const [undoLoading, setUndoLoading] = useState(false);
 
   const recognitionRef = useRef(null);
-  const audioRef = useRef(null);
   const messagesEndRef = useRef(null);
   const activeSessionIdRef = useRef(0);
   const mediaStreamRef = useRef(null);
@@ -79,7 +83,20 @@ export default function GlobalVoiceAssistant({
 
   const isListening = voiceState === 'LISTENING' || voiceState === 'REQUESTING_PERMISSION';
   const isProcessing = voiceState === 'PROCESSING';
-  const isSpeaking = voiceState === 'SPEAKING';
+  const isSpeaking = voiceState === 'SPEAKING' || playbackState.isSpeaking;
+
+  // Subscribe to centralized voicePlayback changes
+  useEffect(() => {
+    const unsubscribe = voicePlayback.subscribe((s) => {
+      setPlaybackState(s);
+      if (s.isSpeaking) {
+        setVoiceState('SPEAKING');
+      } else if (voiceState === 'SPEAKING') {
+        setVoiceState('IDLE');
+      }
+    });
+    return unsubscribe;
+  }, [voiceState]);
 
   // Auto-scroll chat messages
   useEffect(() => {
@@ -88,97 +105,54 @@ export default function GlobalVoiceAssistant({
     }
   }, [messages, isOpen, pendingConfirmation, latestReceipt, voiceState]);
 
+  const handleOpenAssistant = useCallback(() => {
+    setIsOpen(true);
+    voicePlayback.setPanelOpen(true);
+  }, []);
+
+  const handleCloseAssistant = useCallback(() => {
+    setIsOpen(false);
+    voicePlayback.setPanelOpen(false);
+    if (silenceTimeoutRef.current) clearTimeout(silenceTimeoutRef.current);
+    if (maxRecordingTimerRef.current) clearTimeout(maxRecordingTimerRef.current);
+    if (recognitionRef.current) {
+      try { recognitionRef.current.abort(); } catch (_) {}
+      recognitionRef.current = null;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+      try { mediaRecorderRef.current.stop(); } catch (_) {}
+    }
+    if (mediaStreamRef.current) {
+      try { mediaStreamRef.current.getTracks().forEach((t) => t.stop()); } catch (_) {}
+      mediaStreamRef.current = null;
+    }
+    setVoiceState('IDLE');
+    setStatusMessage('');
+  }, []);
+
   // Clean cleanup on unmount
   useEffect(() => {
     return () => {
-      activeSessionIdRef.current += 1;
-      if (silenceTimeoutRef.current) {
-        clearTimeout(silenceTimeoutRef.current);
-      }
-      if (maxRecordingTimerRef.current) {
-        clearTimeout(maxRecordingTimerRef.current);
-      }
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.abort();
-        } catch (_) {}
-      }
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
-        try {
-          mediaRecorderRef.current.stop();
-        } catch (_) {}
-      }
-      if (mediaStreamRef.current) {
-        mediaStreamRef.current.getTracks().forEach((t) => t.stop());
-        mediaStreamRef.current = null;
-      }
-      if (audioRef.current) {
-        audioRef.current.pause();
-      }
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
+      voicePlayback.terminateSession();
+      if (silenceTimeoutRef.current) clearTimeout(silenceTimeoutRef.current);
+      if (maxRecordingTimerRef.current) clearTimeout(maxRecordingTimerRef.current);
     };
   }, []);
 
   const stopActiveSpeech = useCallback(() => {
-    if (audioRef.current) {
-      try {
-        audioRef.current.pause();
-      } catch (_) {}
-      audioRef.current = null;
-    }
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
+    voicePlayback.stopAllAudio();
+    setVoiceState('IDLE');
   }, []);
 
-  const fallbackBrowserTTS = useCallback((text) => {
-    if ('speechSynthesis' in window && !audioMuted && text) {
-      stopActiveSpeech();
-      const utterance = new SpeechSynthesisUtterance(text);
-      const langMap = { en: 'en-IN', hi: 'hi-IN', te: 'te-IN' };
-      utterance.lang = langMap[lang] || 'en-IN';
-      utterance.rate = 1.0;
-      utterance.onend = () => setVoiceState('IDLE');
-      utterance.onerror = () => setVoiceState('IDLE');
-      setVoiceState('SPEAKING');
-      window.speechSynthesis.speak(utterance);
-    } else {
-      setVoiceState('IDLE');
-    }
-  }, [audioMuted, lang, stopActiveSpeech]);
-
   const speakText = useCallback(async (text) => {
-    if (audioMuted || !text) {
+    if (!text || audioMuted) {
       setVoiceState('IDLE');
       return;
     }
-
-    try {
-      stopActiveSpeech();
-      setVoiceState('SPEAKING');
-      const langMap = { en: 'en-IN', hi: 'hi-IN', te: 'te-IN' };
-      const voiceLang = langMap[lang] || 'en-IN';
-      const ttsRes = await sendVoiceTTS(text, voiceLang, 'Shivani');
-      if (ttsRes?.audioBase64) {
-        const audio = new Audio(`data:audio/wav;base64,${ttsRes.audioBase64}`);
-        audioRef.current = audio;
-        audio.onended = () => {
-          audioRef.current = null;
-          setVoiceState('IDLE');
-        };
-        audio.onerror = () => {
-          fallbackBrowserTTS(text);
-        };
-        await audio.play();
-        return;
-      }
-    } catch (_) {
-      // Fallback
-    }
-    fallbackBrowserTTS(text);
-  }, [audioMuted, lang, stopActiveSpeech, fallbackBrowserTTS]);
+    setVoiceState('SPEAKING');
+    await voicePlayback.speak(text, { lang });
+    setVoiceState('IDLE');
+  }, [audioMuted, lang]);
 
   // Central Router Navigation Allowlist
   const checkSemanticNavigation = useCallback((cmd) => {
@@ -203,6 +177,12 @@ export default function GlobalVoiceAssistant({
         text
       )
     ) {
+      // If the command also mentions adding, changing, removing items, quantities, or products,
+      // do NOT hijack it as pure navigation! Let the voice query pipeline process the bill population.
+      const hasActionOrItems = /(add|remove|change|update|delete|create|prepare|with|for|kg|packet|piece|bottle|gram|litre|salt|atta|sugar|oil|rice|dal|biscuit|parle|tata|banao)/i.test(text);
+      if (hasActionOrItems) {
+        return null;
+      }
       const dest = 'Sales & POS';
       if (onNavigate) onNavigate(dest);
       else if (setActivePage) setActivePage(dest);
@@ -384,6 +364,10 @@ export default function GlobalVoiceAssistant({
 
       // Voice draft billing execution
       if (response.intent === 'billing_draft' && response.draftBill) {
+        window.__STOCKSAATHI_PENDING_DRAFT_BILL = response.draftBill;
+        try {
+          sessionStorage.setItem('stocksaathi_draft_bill', JSON.stringify(response.draftBill));
+        } catch (_) {}
         window.dispatchEvent(
           new CustomEvent('stocksaathi-load-draft-bill', {
             detail: response.draftBill,
@@ -541,6 +525,7 @@ export default function GlobalVoiceAssistant({
         return;
       }
       mediaStreamRef.current = stream;
+      voicePlayback.registerMediaStream(stream);
 
       // 2. Start MediaRecorder
       let mimeType = 'audio/webm';
@@ -661,6 +646,7 @@ export default function GlobalVoiceAssistant({
           };
 
           recognitionRef.current = recognition;
+          voicePlayback.registerRecognition(recognition);
           recognition.start();
         } catch (_) {}
       }
@@ -756,23 +742,25 @@ export default function GlobalVoiceAssistant({
   return (
     <>
       {/* FLOATING ACTION TRIGGER */}
-      <motion.button
-        className="ss-voice-fab"
-        data-tour="voice-fab"
-        onClick={() => setIsOpen((prev) => !prev)}
-        whileHover={{ scale: 1.05 }}
-        whileTap={{ scale: 0.95 }}
-        aria-label="Open AI Voice Assistant"
-        title="StockSaathi AI Voice Assistant"
-      >
-        <div className={`fab-pulse ${isListening ? 'active-pulse' : ''}`} />
-        <div className="fab-icon-wrap">
-          <Mic size={24} />
-        </div>
-        <span className="fab-label">
-          {isListening ? 'Listening...' : isProcessing ? 'Thinking...' : 'Voice AI'}
-        </span>
-      </motion.button>
+      {!isOpen && (
+        <motion.button
+          className="ss-voice-fab"
+          data-tour="voice-fab"
+          onClick={handleOpenAssistant}
+          whileHover={{ scale: 1.05 }}
+          whileTap={{ scale: 0.95 }}
+          aria-label="Open AI Voice Assistant"
+          title="StockSaathi AI Voice Assistant"
+        >
+          <div className={`fab-pulse ${isListening ? 'active-pulse' : ''}`} />
+          <div className="fab-icon-wrap">
+            <Mic size={24} />
+          </div>
+          <span className="fab-label">
+            {isListening ? 'Listening...' : isProcessing ? 'Thinking...' : 'Voice AI'}
+          </span>
+        </motion.button>
+      )}
 
       {/* VOICE DRAWER / BOTTOM SHEET */}
       <AnimatePresence>
@@ -808,7 +796,7 @@ export default function GlobalVoiceAssistant({
                 <button
                   type="button"
                   className="drawer-action-btn"
-                  onClick={() => setAudioMuted(!audioMuted)}
+                  onClick={() => voicePlayback.toggleMute()}
                   title={audioMuted ? 'Unmute Voice' : 'Mute Voice'}
                 >
                   {audioMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
@@ -816,7 +804,7 @@ export default function GlobalVoiceAssistant({
                 <button
                   type="button"
                   className="drawer-action-btn"
-                  onClick={() => setIsOpen(false)}
+                  onClick={handleCloseAssistant}
                   title="Close Assistant"
                 >
                   <X size={18} />

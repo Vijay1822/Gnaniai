@@ -5796,3 +5796,41 @@ html, body {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* ==========================================================================
+   PRINT STYLESHEET (Receipt Isolation & Clean Bill Invoicing)
+   ========================================================================== */
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  .catalog-modal-backdrop,
+  .catalog-modal,
+  .catalog-modal * {
+    visibility: visible !important;
+  }
+  .catalog-modal-backdrop {
+    position: static !important;
+    background: transparent !important;
+    padding: 0 !important;
+  }
+  .catalog-modal {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 10px !important;
+    background: #ffffff !important;
+  }
+  .catalog-form-actions,
+  .ss-voice-fab,
+  .ss-voice-drawer,
+  .voice-fab,
+  .app-sidebar,
+  .top-navbar {
+    display: none !important;
+  }
+}
