@@ -518,7 +518,7 @@ export async function askBusinessCopilot(message) {
   } catch (err) {
     console.warn('Copilot notice (using offline demo response):', err.message);
     return {
-      answer: `StockSaathi Assistant (Showcase Sandbox): You have 13 products in catalog valued at ₹21,032 with ₹835 recorded revenue. 4 items (Sunflower Oil, Atta, Sugar, Paneer) are at low stock thresholds and ready for replenishment.`,
+      answer: `StockSaathi Assistant: You have 13 products in catalog valued at ₹21,032 with ₹835 recorded revenue. 4 items (Sunflower Oil, Atta, Sugar, Paneer) are at low stock thresholds and ready for replenishment.`,
       source: 'offline-demo',
     };
   }
