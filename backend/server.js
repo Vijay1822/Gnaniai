@@ -55,12 +55,22 @@ app.use(
 app.use(express.json({ limit: '5mb' }));
 
 // Serverless DB auto-reconnect middleware (vital for Vercel functions)
+let serverlessInitDone = false;
 app.use(async (req, res, next) => {
   if (req.path === '/api/health' || req.path === '/') {
     return next();
   }
   try {
     await connectDB();
+    if (!serverlessInitDone) {
+      serverlessInitDone = true;
+      try {
+        const demoBusiness = await ensureDemoBusiness();
+        await seedDemoData(demoBusiness._id, { forceReset: false });
+      } catch (seedErr) {
+        console.warn('Serverless demo seeding notice:', seedErr.message);
+      }
+    }
     next();
   } catch (err) {
     console.error('Serverless DB middleware notice:', err.message);
