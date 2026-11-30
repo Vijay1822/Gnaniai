@@ -82,6 +82,7 @@ const inventoryTransactionSchema = new mongoose.Schema(
         'purchase_order',
         'system',
         'undo',
+        'barcode_scan',
       ],
       default: 'manual_ui',
     },

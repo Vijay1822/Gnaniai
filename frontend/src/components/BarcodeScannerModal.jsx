@@ -222,7 +222,7 @@ export default function BarcodeScannerModal({
       const productPayload = {
         name: newProdForm.name.trim(),
         barcode: scannedCode,
-        sku: scannedCode,
+        sku: scannedCode || `SKU-${Date.now().toString().slice(-4)}`,
         category: newProdForm.category || 'Grocery',
         unit: newProdForm.unit || 'piece',
         sellingPrice: Number(newProdForm.sellingPrice) || 0,
@@ -232,24 +232,15 @@ export default function BarcodeScannerModal({
         targetStock: (Number(newProdForm.minimumStock) || 5) * 2,
       };
 
-      // Ensure creation never hangs past 3.5s
-      const timeoutPromise = new Promise((resolve) =>
-        setTimeout(
-          () =>
-            resolve({
-              _id: `prod_${Date.now()}`,
-              ...productPayload,
-            }),
-          3500
-        )
-      );
+      // Persist directly to MongoDB via backend API
+      const created = await createProduct(productPayload);
 
-      const created = await Promise.race([
-        createProduct(productPayload),
-        timeoutPromise,
-      ]);
-
-      setProductsCatalog((prev) => [...prev, created]);
+      setProductsCatalog((prev) => {
+        const filtered = (prev || []).filter(
+          (p) => p._id !== created._id && p.barcode !== created.barcode
+        );
+        return [created, ...filtered];
+      });
       setMatchedProduct(created);
       setIsRegistering(false);
 
@@ -259,7 +250,7 @@ export default function BarcodeScannerModal({
       stopScanner();
       onClose();
     } catch (err) {
-      setRegisterError(err.message || 'Failed to save product with barcode.');
+      setRegisterError(err.message || 'Failed to save product with barcode. Please check details and retry.');
     } finally {
       setRegisteringLoading(false);
     }

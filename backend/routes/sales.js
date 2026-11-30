@@ -1,6 +1,7 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const router = express.Router();
+const { optionalAuth } = require('../middleware/auth');
 
 const Sale = require('../models/Sale');
 const {
@@ -10,10 +11,9 @@ const {
 const { roundQuantity } = require('../utils/unitUtils');
 
 // CREATE A SALE
-router.post('/', async (req, res) => {
+router.post('/', optionalAuth, async (req, res) => {
   try {
     const {
-      businessId,
       items,
       paymentMethod,
       customerName,
@@ -22,6 +22,8 @@ router.post('/', async (req, res) => {
       discountValue,
       idempotencyKey,
     } = req.body;
+
+    const businessId = req.businessId || req.body.businessId || '6aef46cc9d8afd132180a54d';
 
     const result = await createSaleTransaction({
       businessId,
@@ -52,12 +54,13 @@ router.post('/', async (req, res) => {
 });
 
 // GET SALES SUMMARY (Daily & Monthly revenue + profit where cost data exists)
-router.get('/summary', async (req, res) => {
+router.get('/summary', optionalAuth, async (req, res) => {
   try {
-    const { businessId } = req.query;
-    if (!businessId || !mongoose.Types.ObjectId.isValid(businessId)) {
-      return res.status(400).json({ message: 'Valid Business ID is required' });
-    }
+    const rawBusinessId = req.query.businessId || req.businessId;
+    const businessId =
+      rawBusinessId && mongoose.Types.ObjectId.isValid(rawBusinessId)
+        ? rawBusinessId
+        : '6aef46cc9d8afd132180a54d';
 
     if (mongoose.connection.readyState !== 1) {
       return res.status(200).json({
@@ -82,9 +85,9 @@ router.get('/summary', async (req, res) => {
     startOfToday.setHours(0, 0, 0, 0);
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-    const sales = await Sale.find({ businessId, status: 'completed' }).sort({
-      saleDate: -1,
-    });
+    const sales = await Sale.find({ businessId, status: 'completed' })
+      .sort({ saleDate: -1 })
+      .limit(300);
 
     const todaySales = sales.filter((s) => new Date(s.saleDate) >= startOfToday);
     const monthSales = sales.filter((s) => new Date(s.saleDate) >= startOfMonth);
@@ -228,15 +231,15 @@ router.post('/:id/return', async (req, res) => {
 });
 
 /* GET SALES HISTORY */
-router.get('/', async (req, res) => {
+router.get('/', optionalAuth, async (req, res) => {
   try {
-    const { businessId, paymentMethod, status, startDate, endDate } = req.query;
+    const rawBusinessId = req.query.businessId || req.businessId;
+    const businessId =
+      rawBusinessId && mongoose.Types.ObjectId.isValid(rawBusinessId)
+        ? rawBusinessId
+        : '6aef46cc9d8afd132180a54d';
 
-    if (!businessId) {
-      return res.status(400).json({
-        message: 'Business ID is required',
-      });
-    }
+    const { paymentMethod, status, startDate, endDate, limit = 100 } = req.query;
 
     if (mongoose.connection.readyState !== 1) {
       console.warn('MongoDB connection not ready, returning empty sales list for instant client fallback');
@@ -267,7 +270,10 @@ router.get('/', async (req, res) => {
       }
     }
 
-    const sales = await Sale.find(filter).sort({ saleDate: -1 });
+    const maxLimit = Math.min(Number(limit) || 100, 300);
+    const sales = await Sale.find(filter)
+      .sort({ saleDate: -1 })
+      .limit(maxLimit);
 
     return res.status(200).json(sales);
   } catch (error) {

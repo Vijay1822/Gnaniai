@@ -159,6 +159,8 @@ const saleSchema = new mongoose.Schema(
 );
 
 saleSchema.index({ businessId: 1, saleDate: -1 });
+saleSchema.index({ businessId: 1, status: 1, saleDate: -1 });
+saleSchema.index({ businessId: 1, paymentMethod: 1, saleDate: -1 });
 saleSchema.index(
   { businessId: 1, idempotencyKey: 1 },
   {

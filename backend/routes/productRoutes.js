@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { optionalAuth } = require('../middleware/auth');
 
 const {
   addProduct,
@@ -14,15 +15,15 @@ const {
   getLowStockProducts,
 } = require('../controllers/productController');
 
-router.post('/', addProduct);
-router.post('/import', importProducts);
-router.get('/', getProducts);
-router.get('/low-stock', getLowStockProducts);
-router.get('/alerts', getInventoryAlerts);
-router.get('/transactions', getInventoryTransactions);
-router.post('/transactions/undo', undoTransactionEndpoint);
-router.post('/:id/stock', performStockOperation);
-router.put('/:id', updateProduct);
-router.delete('/:id', deleteProduct);
+router.post('/', optionalAuth, addProduct);
+router.post('/import', optionalAuth, importProducts);
+router.get('/', optionalAuth, getProducts);
+router.get('/low-stock', optionalAuth, getLowStockProducts);
+router.get('/alerts', optionalAuth, getInventoryAlerts);
+router.get('/transactions', optionalAuth, getInventoryTransactions);
+router.post('/transactions/undo', optionalAuth, undoTransactionEndpoint);
+router.post('/:id/stock', optionalAuth, performStockOperation);
+router.put('/:id', optionalAuth, updateProduct);
+router.delete('/:id', optionalAuth, deleteProduct);
 
 module.exports = router;

@@ -5084,6 +5084,7 @@ html, body {
 
   .help-button,
   .copilot-pill-btn,
+  .copilot-top-trigger,
   .tour-pill-btn {
     display: none !important;
   }
@@ -5701,4 +5702,97 @@ html, body {
 .voice-send-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+/* ==========================================================================
+   INTERACTIVE CARDS, SMOOTH TRANSITIONS & REDUCED MOTION ACCESSIBILITY
+   ========================================================================== */
+
+.stat-card,
+.overview-card,
+.metric-card,
+.inventory-summary-card,
+.pos-product-card,
+.voice-main-card,
+.voice-history-card,
+.upgrade-card,
+.quick-action-card,
+.card-interactive {
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 0.2s ease;
+  box-sizing: border-box;
+}
+
+.stat-card:hover,
+.overview-card:hover,
+.inventory-summary-card:hover,
+.pos-product-card:hover,
+.card-interactive:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 28px rgba(23, 61, 48, 0.1);
+  border-color: rgba(198, 167, 106, 0.6);
+}
+
+.stat-card:active,
+.pos-product-card:active,
+.card-interactive:active {
+  transform: scale(0.985);
+}
+
+/* Card Selection Highlights */
+.stat-card.selected,
+.pos-product-card.selected,
+.overview-card.selected,
+.card-interactive.selected {
+  border: 1.5px solid var(--forest) !important;
+  box-shadow: 0 0 0 3px rgba(23, 61, 48, 0.12), 0 8px 24px rgba(23, 61, 48, 0.12) !important;
+  background: #FCFBF7 !important;
+}
+
+/* Mobile typography and safe viewport limits */
+@media (max-width: 600px) {
+  h1, .page-title {
+    font-size: 20px !important;
+    line-height: 1.25 !important;
+  }
+
+  h2, .section-title {
+    font-size: 17px !important;
+    line-height: 1.3 !important;
+  }
+
+  h3, .card-title {
+    font-size: 15px !important;
+    line-height: 1.35 !important;
+  }
+
+  .stat-card,
+  .metric-card {
+    padding: 14px 12px !important;
+    border-radius: 14px !important;
+  }
+
+  .stat-number,
+  .metric-value {
+    font-size: 20px !important;
+  }
+
+  /* Prevent awkward table blowout on mobile */
+  .table-responsive,
+  .sales-table-wrapper,
+  .catalog-table-wrap {
+    width: 100% !important;
+    max-width: 100vw !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
 }

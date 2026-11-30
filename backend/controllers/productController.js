@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const Business = require('../models/Business');
+const Supplier = require('../models/Supplier');
 const Product = require('../models/Product');
 const InventoryTransaction = require('../models/InventoryTransaction');
 const { normalizeUnit } = require('../utils/unitUtils');
@@ -12,7 +13,6 @@ const {
 const addProduct = async (req, res) => {
   try {
     const {
-      businessId,
       name,
       brand,
       sku,
@@ -33,20 +33,25 @@ const addProduct = async (req, res) => {
       image,
     } = req.body;
 
+    const businessId = req.businessId || req.body.businessId || '6aef46cc9d8afd132180a54d';
     const resolvedCost =
       costPrice !== undefined && costPrice !== null ? costPrice : purchasePrice;
 
+    const resolvedSku = (
+      sku ||
+      barcode ||
+      `SKU-${Date.now().toString().slice(-4)}`
+    ).trim();
+
     if (
-      !businessId ||
       !name ||
-      !sku ||
       resolvedCost == null ||
       sellingPrice == null
     ) {
       return res.status(400).json({
         success: false,
         message:
-          'Business ID, name, SKU, purchase/cost price, and selling price are required',
+          'Product name, purchase/cost price, and selling price are required',
       });
     }
 
@@ -72,10 +77,10 @@ const addProduct = async (req, res) => {
     if (mongoose.connection.readyState !== 1) {
       const offlineProduct = {
         _id: 'prod_' + Date.now(),
-        businessId: businessId || '6aef46cc9d8afd132180a54d',
+        businessId,
         name: name.trim(),
         brand: (brand || '').trim(),
-        sku: sku.trim(),
+        sku: resolvedSku,
         barcode: (barcode || '').trim(),
         category: (category || 'General').trim(),
         unit: normalizedUnit,
@@ -94,11 +99,54 @@ const addProduct = async (req, res) => {
       });
     }
 
+    // Check if barcode or SKU already exists for this business
+    let existing = null;
+    if (barcode && barcode.trim()) {
+      existing = await Product.findOne({
+        businessId,
+        barcode: barcode.trim(),
+        isActive: { $ne: false },
+      });
+    }
+    if (!existing && resolvedSku) {
+      existing = await Product.findOne({
+        businessId,
+        sku: resolvedSku,
+        isActive: { $ne: false },
+      });
+    }
+
+    if (existing) {
+      // Update stock if initial stock was provided, rather than crashing with 409
+      if (initialStock > 0) {
+        existing.currentStock = (existing.currentStock || 0) + initialStock;
+        await existing.save();
+        await InventoryTransaction.create({
+          businessId,
+          productId: existing._id,
+          productName: existing.name,
+          operationType: 'stock_in',
+          quantity: initialStock,
+          quantityChange: initialStock,
+          unit: existing.unit,
+          previousStock: existing.currentStock - initialStock,
+          updatedStock: existing.currentStock,
+          reason: 'Stock updated via barcode scan',
+          source: 'barcode_scan',
+        });
+      }
+      return res.status(200).json({
+        success: true,
+        message: 'Product already registered. Inventory updated successfully.',
+        data: existing,
+      });
+    }
+
     const product = await Product.create({
       businessId,
       name: name.trim(),
       brand: (brand || '').trim(),
-      sku: sku.trim(),
+      sku: resolvedSku,
       barcode: (barcode || '').trim(),
       category: (category || 'General').trim(),
       unit: normalizedUnit,
@@ -247,7 +295,12 @@ const importProducts = async (req, res) => {
 // Get all products for a business
 const getProducts = async (req, res) => {
   try {
-    const { businessId, includeArchived } = req.query;
+    const rawBusinessId = req.query.businessId || req.businessId;
+    const includeArchived = req.query.includeArchived;
+    const businessId =
+      rawBusinessId && mongoose.Types.ObjectId.isValid(rawBusinessId)
+        ? rawBusinessId
+        : '6aef46cc9d8afd132180a54d';
 
     if (mongoose.connection.readyState !== 1) {
       return res.status(200).json({

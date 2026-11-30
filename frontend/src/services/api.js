@@ -1,8 +1,30 @@
-const devBackendHost = 'localhost:5000';
-const API_URL = (
-  import.meta.env.VITE_API_URL ||
-  (import.meta.env.PROD ? '/api' : `http://${devBackendHost}/api`)
-).replace(/\/$/, '');
+function resolveApiUrl() {
+  const isBrowser = typeof window !== 'undefined';
+  const isRemoteHost =
+    isBrowser &&
+    !['localhost', '127.0.0.1'].includes(window.location.hostname);
+  const configuredUrl = (import.meta.env.VITE_API_URL || '').trim();
+
+  // If running on a remote domain (Vercel, Netlify, Android phone, mobile browser),
+  // NEVER point to localhost:5000. Use relative '/api' reverse-proxied by Vercel.
+  if (isRemoteHost) {
+    if (
+      !configuredUrl ||
+      configuredUrl.includes('localhost') ||
+      configuredUrl.includes('127.0.0.1')
+    ) {
+      return '/api';
+    }
+  }
+
+  if (configuredUrl) {
+    return configuredUrl.replace(/\/$/, '');
+  }
+
+  return import.meta.env.PROD ? '/api' : 'http://localhost:5000/api';
+}
+
+const API_URL = resolveApiUrl();
 
 let cachedBusiness = null;
 let initPromise = null;
@@ -531,19 +553,22 @@ export async function getProducts(includeArchived = false) {
   try {
     const businessId = await getActiveBusinessId();
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2000);
+    const timeoutId = setTimeout(() => controller.abort(), 4000);
     const response = await fetch(
       `${API_URL}/products?businessId=${encodeURIComponent(
         businessId
       )}&includeArchived=${includeArchived}`,
-      { signal: controller.signal }
+      {
+        headers: getAuthHeaders(),
+        signal: controller.signal,
+      }
     );
     clearTimeout(timeoutId);
     const result = await response.json();
-    if (!response.ok || !result.data || !Array.isArray(result.data) || result.data.length === 0) {
-      return OFFLINE_STARTER_PRODUCTS;
+    if (response.ok && Array.isArray(result.data)) {
+      return result.data;
     }
-    return result.data;
+    return OFFLINE_STARTER_PRODUCTS;
   } catch (err) {
     console.warn('Backend products notice (using starter catalog):', err.message);
     return OFFLINE_STARTER_PRODUCTS;
@@ -551,13 +576,16 @@ export async function getProducts(includeArchived = false) {
 }
 
 export async function addProduct(productData) {
+  const businessId = await getActiveBusinessId();
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 6000);
   try {
-    const businessId = await getActiveBusinessId();
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000);
     const response = await fetch(`${API_URL}/products`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
       body: JSON.stringify({
         businessId,
         ...productData,
@@ -566,25 +594,15 @@ export async function addProduct(productData) {
     });
     clearTimeout(timeoutId);
     const result = await response.json();
-    if (!response.ok) {
-      throw new Error(result.message || 'Failed to add product');
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || 'Failed to add product to catalog');
     }
     emitDataUpdated(['products', 'dashboard', 'transactions']);
     return result.data;
   } catch (err) {
-    console.warn('Backend addProduct notice (demo session save):', err.message);
-    const newProd = {
-      _id: `prod_${Date.now()}`,
-      ...productData,
-      costPrice: Number(productData.costPrice || 0),
-      sellingPrice: Number(productData.sellingPrice || 0),
-      currentStock: Number(productData.currentStock || 0),
-      minimumStock: Number(productData.minimumStock || 5),
-      targetStock: Number(productData.targetStock || 20),
-    };
-    OFFLINE_STARTER_PRODUCTS.unshift(newProd);
-    emitDataUpdated(['products', 'dashboard', 'transactions']);
-    return newProd;
+    clearTimeout(timeoutId);
+    console.warn('addProduct network/backend note:', err.message);
+    throw err;
   }
 }
 
@@ -595,7 +613,10 @@ export async function importProductsCsv(productsList) {
     const businessId = await getActiveBusinessId();
     const response = await fetch(`${API_URL}/products/import`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
       body: JSON.stringify({ businessId, products: productsList }),
     });
     const result = await response.json();
@@ -621,7 +642,10 @@ export async function updateProduct(productId, productData) {
   try {
     const response = await fetch(`${API_URL}/products/${productId}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
       body: JSON.stringify(productData),
     });
     const result = await response.json();
@@ -647,7 +671,10 @@ export async function deleteProduct(productId, permanent = false) {
   try {
     const response = await fetch(
       `${API_URL}/products/${productId}?permanent=${permanent}`,
-      { method: 'DELETE' }
+      {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      }
     );
     const result = await response.json();
     if (!response.ok) {
@@ -671,7 +698,10 @@ export async function performStockOperation(productId, payload) {
     const businessId = await getActiveBusinessId();
     const response = await fetch(`${API_URL}/products/${productId}/stock`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
       body: JSON.stringify({
         businessId,
         ...payload,
@@ -926,7 +956,10 @@ export async function createSale(saleData) {
     const businessId = await getActiveBusinessId();
     const response = await fetch(`${API_URL}/sales`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
       body: JSON.stringify({
         businessId,
         ...saleData,
@@ -972,14 +1005,17 @@ export async function getSales(filters = {}) {
     if (filters.endDate) params.append('endDate', filters.endDate);
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2000);
-    const response = await fetch(`${API_URL}/sales?${params.toString()}`, { signal: controller.signal });
+    const timeoutId = setTimeout(() => controller.abort(), 4000);
+    const response = await fetch(`${API_URL}/sales?${params.toString()}`, {
+      headers: getAuthHeaders(),
+      signal: controller.signal,
+    });
     clearTimeout(timeoutId);
     const data = await response.json();
-    if (!response.ok || !Array.isArray(data) || data.length === 0) {
-      return OFFLINE_STARTER_SALES;
+    if (response.ok && Array.isArray(data)) {
+      return data;
     }
-    return data;
+    return OFFLINE_STARTER_SALES;
   } catch (err) {
     console.warn('Backend sales notice (using starter ledger):', err.message);
     return OFFLINE_STARTER_SALES;
@@ -990,10 +1026,13 @@ export async function getSalesSummary() {
   try {
     const businessId = await getActiveBusinessId();
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2000);
+    const timeoutId = setTimeout(() => controller.abort(), 4000);
     const response = await fetch(
       `${API_URL}/sales/summary?businessId=${encodeURIComponent(businessId)}`,
-      { signal: controller.signal }
+      {
+        headers: getAuthHeaders(),
+        signal: controller.signal,
+      }
     );
     clearTimeout(timeoutId);
     const result = await response.json();

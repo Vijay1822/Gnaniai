@@ -145,4 +145,10 @@ const productSchema = new mongoose.Schema(
 // Prevent duplicate SKUs within the same business
 productSchema.index({ businessId: 1, sku: 1 }, { unique: true });
 
+// Fast barcode lookups within the same business
+productSchema.index(
+  { businessId: 1, barcode: 1 },
+  { partialFilterExpression: { barcode: { $type: 'string', $gt: '' } } }
+);
+
 module.exports = mongoose.model('Product', productSchema);
