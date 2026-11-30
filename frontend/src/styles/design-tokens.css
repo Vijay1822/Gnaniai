@@ -1,0 +1,452 @@
+/* ========================================================
+   STOCKSAATHI AI — PRODUCTION DESIGN SYSTEM TOKENS
+   Inspired by: Linear, Stripe, Tremor, Shadcn, and warm Kirana retail aesthetics.
+   Brand Colors: Forest Green (#173D30), Warm Ivory (#FAF8F2), Muted Gold (#C6A76A)
+======================================================== */
+
+:root {
+  /* Brand Core Palette */
+  --ss-forest-900: #0C1E17;
+  --ss-forest-800: #122B22;
+  --ss-forest-700: #173D30;
+  --ss-forest-600: #1F5241;
+  --ss-forest-500: #2A6C56;
+  --ss-forest-100: #E7F2ED;
+  --ss-forest-50:  #F2F7F4;
+
+  /* Warm Cream & Ivory Neutrals */
+  --ss-cream-50:  #FFFFFF;
+  --ss-cream-100: #FAF8F2;
+  --ss-cream-200: #F4EFE6;
+  --ss-cream-300: #EAE4D6;
+  --ss-cream-400: #DDD5C2;
+  --ss-cream-500: #C2B8A3;
+
+  /* Muted Gold & Amber Accents */
+  --ss-gold-700: #7A5C1E;
+  --ss-gold-600: #9E792C;
+  --ss-gold-500: #C6A76A;
+  --ss-gold-400: #D9C38A;
+  --ss-gold-200: #F3EBD4;
+  --ss-gold-50:  #FAF6ED;
+
+  /* Sage & Slate Supporting Tones */
+  --ss-sage-700: #3F5247;
+  --ss-sage-600: #556E60;
+  --ss-sage-500: #71897C;
+  --ss-sage-200: #D8E3DC;
+  --ss-sage-50:  #F0F5F2;
+
+  /* Charcoal Typography */
+  --ss-text-primary:   #17261F;
+  --ss-text-secondary: #4A5B52;
+  --ss-text-muted:     #73857B;
+  --ss-text-inverse:   #FFFFFF;
+
+  /* Functional Status Colors */
+  --ss-success:       #16A34A;
+  --ss-success-bg:    #F0FDF4;
+  --ss-success-border:#BBF7D0;
+  --ss-warning:       #D97706;
+  --ss-warning-bg:    #FFFBEB;
+  --ss-warning-border:#FDE68A;
+  --ss-danger:        #DC2626;
+  --ss-danger-bg:     #FEF2F2;
+  --ss-danger-border: #FECACA;
+  --ss-info:          #2563EB;
+  --ss-info-bg:       #EFF6FF;
+  --ss-info-border:   #BFDBFE;
+
+  /* Elevation Shadows */
+  --ss-shadow-xs: 0 1px 2px rgba(18, 43, 34, 0.04);
+  --ss-shadow-sm: 0 1px 3px rgba(18, 43, 34, 0.06), 0 1px 2px rgba(18, 43, 34, 0.04);
+  --ss-shadow-md: 0 4px 6px -1px rgba(18, 43, 34, 0.07), 0 2px 4px -2px rgba(18, 43, 34, 0.05);
+  --ss-shadow-lg: 0 10px 15px -3px rgba(18, 43, 34, 0.08), 0 4px 6px -4px rgba(18, 43, 34, 0.04);
+  --ss-shadow-xl: 0 20px 25px -5px rgba(18, 43, 34, 0.1), 0 8px 10px -6px rgba(18, 43, 34, 0.04);
+  --ss-shadow-gold: 0 4px 14px rgba(198, 167, 106, 0.25);
+  --ss-shadow-forest: 0 6px 18px rgba(23, 61, 48, 0.22);
+
+  /* Border Radii */
+  --ss-radius-xs: 4px;
+  --ss-radius-sm: 8px;
+  --ss-radius-md: 12px;
+  --ss-radius-lg: 16px;
+  --ss-radius-xl: 22px;
+  --ss-radius-full: 9999px;
+
+  /* Typography Scale */
+  --ss-font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+  --ss-font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+
+  /* Transitions & Springs */
+  --ss-transition-fast: 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+  --ss-transition-base: 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+  --ss-transition-spring: 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Base resets & smooth rendering */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+/* ========================================================
+   REUSABLE DESIGN SYSTEM UTILITIES
+======================================================== */
+
+/* Surface Cards */
+.ss-card {
+  background: var(--ss-cream-50);
+  border: 1px solid var(--ss-cream-300);
+  border-radius: var(--ss-radius-lg);
+  box-shadow: var(--ss-shadow-sm);
+  transition: box-shadow var(--ss-transition-fast), border-color var(--ss-transition-fast);
+}
+
+.ss-card:hover {
+  box-shadow: var(--ss-shadow-md);
+}
+
+.ss-card-header {
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--ss-cream-200);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ss-card-body {
+  padding: 22px;
+}
+
+/* Buttons */
+.ss-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: var(--ss-font-sans);
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1;
+  padding: 10px 18px;
+  border-radius: var(--ss-radius-md);
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all var(--ss-transition-fast);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.ss-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.ss-btn-primary {
+  background: var(--ss-forest-700);
+  color: var(--ss-cream-50);
+  box-shadow: var(--ss-shadow-forest);
+}
+
+.ss-btn-primary:hover {
+  background: var(--ss-forest-800);
+  transform: translateY(-1px);
+}
+
+.ss-btn-gold {
+  background: var(--ss-gold-500);
+  color: var(--ss-forest-900);
+  box-shadow: var(--ss-shadow-gold);
+}
+
+.ss-btn-gold:hover {
+  background: var(--ss-gold-400);
+  transform: translateY(-1px);
+}
+
+.ss-btn-secondary {
+  background: var(--ss-cream-50);
+  border: 1px solid var(--ss-cream-300);
+  color: var(--ss-text-primary);
+}
+
+.ss-btn-secondary:hover {
+  background: var(--ss-cream-100);
+  border-color: var(--ss-forest-700);
+}
+
+.ss-btn-ghost {
+  background: transparent;
+  border: none;
+  color: var(--ss-text-secondary);
+}
+
+.ss-btn-ghost:hover {
+  background: var(--ss-cream-200);
+  color: var(--ss-text-primary);
+}
+
+.ss-btn-sm {
+  padding: 6px 12px;
+  font-size: 12px;
+  border-radius: var(--ss-radius-sm);
+}
+
+.ss-btn-lg {
+  padding: 14px 24px;
+  font-size: 15px;
+  border-radius: var(--ss-radius-lg);
+}
+
+/* Badge Tags */
+.ss-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 4px 10px;
+  border-radius: var(--ss-radius-full);
+  letter-spacing: 0.3px;
+}
+
+.ss-badge-success {
+  background: var(--ss-success-bg);
+  color: var(--ss-success);
+  border: 1px solid var(--ss-success-border);
+}
+
+.ss-badge-warning {
+  background: var(--ss-warning-bg);
+  color: var(--ss-warning);
+  border: 1px solid var(--ss-warning-border);
+}
+
+.ss-badge-danger {
+  background: var(--ss-danger-bg);
+  color: var(--ss-danger);
+  border: 1px solid var(--ss-danger-border);
+}
+
+.ss-badge-info {
+  background: var(--ss-info-bg);
+  color: var(--ss-info);
+  border: 1px solid var(--ss-info-border);
+}
+
+.ss-badge-neutral {
+  background: var(--ss-cream-200);
+  color: var(--ss-text-secondary);
+  border: 1px solid var(--ss-cream-300);
+}
+
+/* Input Fields */
+.ss-input {
+  width: 100%;
+  padding: 10px 14px;
+  font-family: var(--ss-font-sans);
+  font-size: 13.5px;
+  color: var(--ss-text-primary);
+  background: var(--ss-cream-50);
+  border: 1px solid var(--ss-cream-300);
+  border-radius: var(--ss-radius-md);
+  outline: none;
+  transition: all var(--ss-transition-fast);
+}
+
+.ss-input:focus {
+  border-color: var(--ss-forest-700);
+  box-shadow: 0 0 0 3px rgba(23, 61, 48, 0.12);
+}
+
+.ss-input::placeholder {
+  color: var(--ss-text-muted);
+}
+
+/* Page Container & Layout */
+.ss-page-layout {
+  padding: 24px 32px 60px;
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+.ss-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+
+.ss-page-title-wrap h1 {
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--ss-text-primary);
+  margin: 0 0 4px 0;
+  letter-spacing: -0.4px;
+}
+
+.ss-page-title-wrap p {
+  font-size: 14px;
+  color: var(--ss-text-secondary);
+  margin: 0;
+  line-height: 1.5;
+}
+
+.ss-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Tab Navigation */
+.ss-tabs-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--ss-cream-200);
+  padding: 4px;
+  border-radius: var(--ss-radius-md);
+  border: 1px solid var(--ss-cream-300);
+  width: fit-content;
+  margin-bottom: 20px;
+}
+
+.ss-tab-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ss-text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: var(--ss-radius-sm);
+  cursor: pointer;
+  transition: all var(--ss-transition-fast);
+}
+
+.ss-tab-btn:hover {
+  color: var(--ss-text-primary);
+}
+
+.ss-tab-btn.active {
+  background: var(--ss-cream-50);
+  color: var(--ss-forest-700);
+  box-shadow: var(--ss-shadow-xs);
+}
+
+/* Grid Layouts */
+.ss-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+/* Empty States */
+.ss-empty-state {
+  text-align: center;
+  padding: 50px 20px;
+  color: var(--ss-text-muted);
+}
+
+.ss-empty-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--ss-radius-full);
+  background: var(--ss-cream-200);
+  color: var(--ss-text-muted);
+  display: grid;
+  place-items: center;
+  margin: 0 auto 14px;
+}
+
+.ss-empty-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ss-text-primary);
+  margin-bottom: 6px;
+}
+
+.ss-empty-desc {
+  font-size: 13.5px;
+  color: var(--ss-text-secondary);
+  max-width: 420px;
+  margin: 0 auto 18px;
+  line-height: 1.5;
+}
+
+/* Grid Utilities */
+.ss-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 20px;
+}
+
+.ss-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+/* Form Labels */
+.ss-form-label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ss-text-primary);
+  margin-bottom: 6px;
+}
+
+/* Data Table Primitive */
+.ss-table-container {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: var(--ss-radius-md);
+}
+
+.ss-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+}
+
+.ss-table th {
+  padding: 12px 16px;
+  background: var(--ss-cream-100);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ss-forest-800);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  border-bottom: 1px solid var(--ss-cream-300);
+  white-space: nowrap;
+}
+
+.ss-table td {
+  padding: 14px 16px;
+  font-size: 13.5px;
+  color: var(--ss-text-primary);
+  border-bottom: 1px solid var(--ss-cream-200);
+  vertical-align: middle;
+}
+
+.ss-table tbody tr {
+  transition: background var(--ss-transition-fast);
+}
+
+.ss-table tbody tr:hover {
+  background: rgba(247, 244, 236, 0.65);
+}
+
+.ss-table tbody tr:last-child td {
+  border-bottom: none;
+}

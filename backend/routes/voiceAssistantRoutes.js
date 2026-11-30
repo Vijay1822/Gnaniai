@@ -1,10 +1,12 @@
-const express = require("express");
+const express = require('express');
 const router = express.Router();
 
 const {
   processVoiceQuery,
-} = require("../controllers/voiceAssistantController");
+  confirmVoiceAction,
+} = require('../controllers/voiceAssistantController');
 
-router.post("/query", processVoiceQuery);
+router.post('/query', processVoiceQuery);
+router.post('/confirm', confirmVoiceAction);
 
 module.exports = router;

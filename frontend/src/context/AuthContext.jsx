@@ -1,0 +1,326 @@
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import {
+  auth,
+  googleProvider,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signOut,
+  sendPasswordResetEmail,
+  signInWithPopup,
+  onAuthStateChanged,
+  isFirebaseConfigured,
+} from '../config/firebase';
+import {
+  syncUserWithBackend,
+  registerDirect,
+  loginDirect,
+  loginAsDemoUser,
+  getCurrentUser,
+  ensureBusinessInitialized,
+  clearApiAuthSession,
+} from '../services/api';
+
+function formatAuthError(err) {
+  const code = (err?.code || '').toLowerCase();
+  const text = (err?.message || '').toLowerCase();
+
+  if (code.includes('configuration-not-found') || text.includes('configuration-not-found')) {
+    return 'Cloud authentication is not activated. You can enter instantly with your store session.';
+  }
+  if (code.includes('operation-not-allowed') || text.includes('operation-not-allowed')) {
+    return 'Email/Password sign-in is disabled. You can enter instantly with your store session.';
+  }
+  if (
+    code.includes('user-not-found') ||
+    code.includes('wrong-password') ||
+    code.includes('invalid-credential') ||
+    text.includes('invalid-credential')
+  ) {
+    return 'Invalid email or password. Please check your credentials or register a new store account.';
+  }
+  if (code.includes('email-already-in-use') || text.includes('email-already-in-use')) {
+    return 'This email address is already registered. Please sign in instead.';
+  }
+  if (code.includes('weak-password') || text.includes('weak-password')) {
+    return 'Password should be at least 6 characters.';
+  }
+  if (code.includes('invalid-email') || text.includes('invalid-email')) {
+    return 'Please enter a valid email address.';
+  }
+  if (code.includes('popup-closed-by-user')) {
+    return 'Google Sign-in was cancelled.';
+  }
+  return err.message || 'Authentication failed. Please try again.';
+}
+
+const AuthContext = createContext(null);
+
+export function AuthProvider({ children }) {
+  const [currentUser, setCurrentUser] = useState(null);
+  const [business, setBusiness] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState('');
+
+  // Initialize session on mount
+  useEffect(() => {
+    let unsubscribe = () => {};
+
+    const initAuth = async () => {
+      try {
+        if (isFirebaseConfigured && auth) {
+          unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+            if (fbUser) {
+              try {
+                const token = await fbUser.getIdToken();
+                localStorage.setItem('token', token);
+                const syncRes = await syncUserWithBackend({
+                  firebaseUid: fbUser.uid,
+                  email: fbUser.email,
+                  displayName: fbUser.displayName || fbUser.email?.split('@')[0],
+                });
+                setCurrentUser(syncRes.user);
+                setBusiness(syncRes.business);
+              } catch (err) {
+                console.error('Firebase session sync error:', err);
+              }
+            } else {
+              // Check local token or demo session
+              const existingToken = localStorage.getItem('token');
+              if (existingToken) {
+                const me = await getCurrentUser();
+                if (me?.user) {
+                  setCurrentUser(me.user);
+                  setBusiness(me.business);
+                }
+              }
+            }
+            setLoading(false);
+          });
+        } else {
+          // Firebase not configured yet: check existing token or demo
+          const existingToken = localStorage.getItem('token');
+          if (existingToken) {
+            const me = await getCurrentUser();
+            if (me?.user) {
+              setCurrentUser(me.user);
+              setBusiness(me.business);
+            }
+          }
+          setLoading(false);
+        }
+      } catch (err) {
+        console.warn('Auth initialization note:', err.message);
+        setLoading(false);
+      }
+    };
+
+    initAuth();
+    return () => unsubscribe();
+  }, []);
+
+  const loginWithEmail = async (email, password, fallbackDirect = false) => {
+    setAuthError('');
+    try {
+      if (isFirebaseConfigured && auth && !fallbackDirect) {
+        try {
+          const userCred = await signInWithEmailAndPassword(auth, email, password);
+          const token = await userCred.user.getIdToken();
+          localStorage.setItem('token', token);
+          const syncRes = await syncUserWithBackend({
+            firebaseUid: userCred.user.uid,
+            email: userCred.user.email,
+            displayName: userCred.user.displayName,
+          });
+          setCurrentUser(syncRes.user);
+          setBusiness(syncRes.business);
+          return { success: true, user: syncRes.user, business: syncRes.business };
+        } catch (fbErr) {
+          console.warn('Firebase sign-in notice, falling back to local database auth:', fbErr.message);
+          try {
+            const directRes = await loginDirect({ email, password });
+            setCurrentUser(directRes.user);
+            setBusiness(directRes.business);
+            return { success: true, user: directRes.user, business: directRes.business, fallbackUsed: true };
+          } catch (directErr) {
+            throw directErr;
+          }
+        }
+      } else {
+        const directRes = await loginDirect({ email, password });
+        setCurrentUser(directRes.user);
+        setBusiness(directRes.business);
+        return { success: true, user: directRes.user, business: directRes.business };
+      }
+    } catch (err) {
+      const msg = formatAuthError(err);
+      setAuthError(msg);
+      throw new Error(msg);
+    }
+  };
+
+  const registerWithEmail = async (
+    { email, password, businessName, ownerName, phone },
+    fallbackDirect = false
+  ) => {
+    setAuthError('');
+    try {
+      if (isFirebaseConfigured && auth && !fallbackDirect) {
+        try {
+          const userCred = await createUserWithEmailAndPassword(auth, email, password);
+          const token = await userCred.user.getIdToken();
+          localStorage.setItem('token', token);
+          const syncRes = await syncUserWithBackend({
+            firebaseUid: userCred.user.uid,
+            email,
+            displayName: ownerName || email.split('@')[0],
+            businessName,
+            phone,
+          });
+          setCurrentUser(syncRes.user);
+          setBusiness(syncRes.business);
+          return { success: true, user: syncRes.user, business: syncRes.business };
+        } catch (fbErr) {
+          console.warn('Firebase registration notice, auto-registering locally:', fbErr.message);
+          try {
+            const directRes = await registerDirect({
+              email,
+              password,
+              businessName,
+              ownerName,
+              phone,
+            });
+            setCurrentUser(directRes.user);
+            setBusiness(directRes.business);
+            return { success: true, user: directRes.user, business: directRes.business, fallbackUsed: true };
+          } catch (directErr) {
+            throw directErr;
+          }
+        }
+      } else {
+        const directRes = await registerDirect({
+          email,
+          password,
+          businessName,
+          ownerName,
+          phone,
+        });
+        setCurrentUser(directRes.user);
+        setBusiness(directRes.business);
+        return { success: true, user: directRes.user, business: directRes.business };
+      }
+    } catch (err) {
+      const msg = formatAuthError(err);
+      setAuthError(msg);
+      throw new Error(msg);
+    }
+  };
+
+  const loginWithGoogle = async () => {
+    setAuthError('');
+    if (!isFirebaseConfigured || !auth || !googleProvider) {
+      throw new Error(
+        'Google Sign-In is not currently configured for this domain.'
+      );
+    }
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      const token = await result.user.getIdToken();
+      localStorage.setItem('token', token);
+      const syncRes = await syncUserWithBackend({
+        firebaseUid: result.user.uid,
+        email: result.user.email,
+        displayName: result.user.displayName,
+      });
+      setCurrentUser(syncRes.user);
+      setBusiness(syncRes.business);
+      return { success: true, user: syncRes.user, business: syncRes.business };
+    } catch (err) {
+      const msg = formatAuthError(err);
+      setAuthError(msg);
+      throw new Error(msg);
+    }
+  };
+
+  const startDemoSession = async () => {
+    setAuthError('');
+    try {
+      const demoRes = await loginAsDemoUser();
+      const mockUser = {
+        firebaseUid: 'demo_user_stocksaathi',
+        email: 'demo@stocksaathi.local',
+        displayName: 'Demo Shopkeeper',
+        role: 'owner',
+        isDemo: true,
+      };
+      setCurrentUser(mockUser);
+      setBusiness(demoRes.business);
+      return { success: true, user: mockUser, business: demoRes.business };
+    } catch (err) {
+      // Fallback directly to initialized demo business
+      const demoBiz = await ensureBusinessInitialized();
+      const mockUser = {
+        firebaseUid: 'demo_user_stocksaathi',
+        email: 'demo@stocksaathi.local',
+        displayName: demoBiz.ownerName || 'Demo Shopkeeper',
+        role: 'owner',
+        isDemo: true,
+      };
+      setCurrentUser(mockUser);
+      setBusiness(demoBiz);
+      return { success: true, user: mockUser, business: demoBiz };
+    }
+  };
+
+  const resetPassword = async (email) => {
+    setAuthError('');
+    if (!isFirebaseConfigured || !auth) {
+      throw new Error(
+        'Password reset email is currently unavailable. Please sign in directly or continue with your store workspace.'
+      );
+    }
+    await sendPasswordResetEmail(auth, email);
+    return { success: true };
+  };
+
+  const logout = async () => {
+    try {
+      if (isFirebaseConfigured && auth) {
+        await signOut(auth);
+      }
+    } catch (_) {}
+    clearApiAuthSession();
+    setCurrentUser(null);
+    setBusiness(null);
+    setAuthError('');
+  };
+
+  return (
+    <AuthContext.Provider
+      value={{
+        currentUser,
+        business,
+        setBusiness,
+        loading,
+        authError,
+        setAuthError,
+        isFirebaseConfigured,
+        loginWithEmail,
+        registerWithEmail,
+        loginWithGoogle,
+        startDemoSession,
+        resetPassword,
+        logout,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+}

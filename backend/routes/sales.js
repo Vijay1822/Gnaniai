@@ -1,120 +1,233 @@
-
-const express = require("express");
+const express = require('express');
+const mongoose = require('mongoose');
 const router = express.Router();
 
-const Sale = require("../models/Sale");
-const Product = require("../models/Product");
+const Sale = require('../models/Sale');
+const {
+  createSaleTransaction,
+  cancelOrReturnSale,
+} = require('../services/saleService');
+const { roundQuantity } = require('../utils/unitUtils');
 
 // CREATE A SALE
-router.post("/", async (req, res) => {
+router.post('/', async (req, res) => {
   try {
     const {
       businessId,
       items,
       paymentMethod,
       customerName,
+      customerPhone,
+      discountType,
+      discountValue,
+      idempotencyKey,
     } = req.body;
 
-    if (!businessId || !items || items.length === 0) {
-      return res.status(400).json({
-        message: "Business ID and sale items are required",
-      });
-    }
-
-    // Validate products and stock availability first
-    const validatedItems = [];
-
-    for (const item of items) {
-      const product = await Product.findOne({
-        _id: item.productId,
-        businessId,
-      });
-
-      if (!product) {
-        return res.status(404).json({
-          message: `Product not found: ${item.productId}`,
-        });
-      }
-
-      if (
-        !Number.isInteger(item.quantity) ||
-        item.quantity <= 0
-      ) {
-        return res.status(400).json({
-          message: "Quantity must be a positive integer",
-        });
-      }
-
-      if (product.currentStock < item.quantity) {
-        return res.status(400).json({
-          message: `Insufficient stock for ${product.name}`,
-        });
-      }
-
-      validatedItems.push({
-        product,
-        quantity: item.quantity,
-      });
-    }
-
-    // Calculate bill using database selling prices
-    const saleItems = validatedItems.map(({ product, quantity }) => ({
-      productId: product._id,
-      productName: product.name,
-      quantity,
-      price: product.sellingPrice,
-      subtotal: quantity * product.sellingPrice,
-    }));
-
-    const totalAmount = saleItems.reduce(
-      (total, item) => total + item.subtotal,
-      0
-    );
-
-    // Deduct stock
-    for (const { product, quantity } of validatedItems) {
-      product.currentStock -= quantity;
-      await product.save();
-    }
-
-    // Save sale
-    const sale = await Sale.create({
+    const result = await createSaleTransaction({
       businessId,
-      items: saleItems,
-      totalAmount,
-      paymentMethod: paymentMethod || "Cash",
-      customerName: customerName || "Walk-in Customer",
+      items,
+      paymentMethod,
+      customerName,
+      customerPhone,
+      discountType,
+      discountValue,
+      source: 'pos',
+      idempotencyKey,
     });
 
-    res.status(201).json({
-      message: "Sale completed successfully",
-      sale,
+    return res.status(201).json({
+      success: true,
+      message: result.deduplicated
+        ? 'Sale already processed'
+        : 'Sale completed successfully',
+      sale: result.sale,
     });
   } catch (error) {
-    console.error("Sales Error:", error);
+    console.error('Sales Error:', error);
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message || 'Failed to process sale',
+    });
+  }
+});
 
-    res.status(500).json({
-      message: "Failed to process sale",
-      error: error.message,
+// GET SALES SUMMARY (Daily & Monthly revenue + profit where cost data exists)
+router.get('/summary', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+    if (!businessId || !mongoose.Types.ObjectId.isValid(businessId)) {
+      return res.status(400).json({ message: 'Valid Business ID is required' });
+    }
+
+    const now = new Date();
+    const startOfToday = new Date(now);
+    startOfToday.setHours(0, 0, 0, 0);
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    const sales = await Sale.find({ businessId, status: 'completed' }).sort({
+      saleDate: -1,
+    });
+
+    const todaySales = sales.filter((s) => new Date(s.saleDate) >= startOfToday);
+    const monthSales = sales.filter((s) => new Date(s.saleDate) >= startOfMonth);
+
+    const calcProfit = (list) => {
+      if (list.length === 0) return { hasCostData: true, profit: 0 };
+      const allHaveProfit = list.every(
+        (s) => s.estimatedProfit !== null && s.estimatedProfit !== undefined
+      );
+      if (!allHaveProfit) return { hasCostData: false, profit: null };
+      return {
+        hasCostData: true,
+        profit: roundQuantity(
+          list.reduce((sum, s) => sum + Number(s.estimatedProfit || 0), 0)
+        ),
+      };
+    };
+
+    const todayProfit = calcProfit(todaySales);
+    const monthProfit = calcProfit(monthSales);
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        todayBills: todaySales.length,
+        todayRevenue: roundQuantity(
+          todaySales.reduce((s, x) => s + x.totalAmount, 0)
+        ),
+        todayProfit: todayProfit.profit,
+        todayProfitHasCostData: todayProfit.hasCostData,
+        monthBills: monthSales.length,
+        monthRevenue: roundQuantity(
+          monthSales.reduce((s, x) => s + x.totalAmount, 0)
+        ),
+        monthProfit: monthProfit.profit,
+        monthProfitHasCostData: monthProfit.hasCostData,
+        totalBills: sales.length,
+        totalRevenue: roundQuantity(
+          sales.reduce((s, x) => s + x.totalAmount, 0)
+        ),
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+// EXPORT SALES CSV
+router.get('/report/csv', async (req, res) => {
+  try {
+    const { businessId, startDate, endDate } = req.query;
+    if (!businessId) {
+      return res.status(400).json({ message: 'Business ID is required' });
+    }
+
+    const filter = { businessId };
+    if (startDate || endDate) {
+      filter.saleDate = {};
+      if (startDate) filter.saleDate.$gte = new Date(startDate);
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setHours(23, 59, 59, 999);
+        filter.saleDate.$lte = end;
+      }
+    }
+
+    const sales = await Sale.find(filter).sort({ saleDate: -1 });
+    const header =
+      'Invoice,Date,Customer,PaymentMethod,Status,Subtotal,Discount,TotalAmount,EstimatedProfit,Items\n';
+    const rows = sales
+      .map((s) => {
+        const itemsText = (s.items || [])
+          .map((i) => `${i.productName} x ${i.quantity}`)
+          .join('; ')
+          .replace(/"/g, '""');
+        return [
+          `"${s.invoiceNumber || s._id}"`,
+          `"${new Date(s.saleDate).toISOString()}"`,
+          `"${(s.customerName || 'Walk-in').replace(/"/g, '""')}"`,
+          `"${s.paymentMethod}"`,
+          `"${s.status || 'completed'}"`,
+          s.subtotal || s.totalAmount,
+          s.discountAmount || 0,
+          s.totalAmount,
+          s.estimatedProfit ?? '',
+          `"${itemsText}"`,
+        ].join(',');
+      })
+      .join('\n');
+
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="stocksaathi-sales-report.csv"`
+    );
+    return res.status(200).send(header + rows);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+// GET SINGLE SALE
+router.get('/:id', async (req, res) => {
+  try {
+    const sale = await Sale.findById(req.params.id);
+    if (!sale) {
+      return res.status(404).json({ message: 'Sale not found' });
+    }
+    return res.status(200).json({ success: true, data: sale });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+// CANCEL OR RETURN SALE SAFELY
+router.post('/:id/return', async (req, res) => {
+  try {
+    const { businessId, status = 'returned', reason } = req.body;
+    if (!businessId) {
+      return res.status(400).json({ message: 'Business ID is required' });
+    }
+
+    const result = await cancelOrReturnSale({
+      businessId,
+      saleId: req.params.id,
+      status,
+      reason: reason || 'Customer return',
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Sale ${result.sale.invoiceNumber || result.sale._id} marked as ${status} and stock restored.`,
+      sale: result.sale,
+    });
+  } catch (error) {
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message,
     });
   }
 });
 
 /* GET SALES HISTORY */
-router.get("/", async (req, res) => {
+router.get('/', async (req, res) => {
   try {
-    const { businessId, paymentMethod, startDate, endDate } = req.query;
+    const { businessId, paymentMethod, status, startDate, endDate } = req.query;
 
     if (!businessId) {
       return res.status(400).json({
-        message: "Business ID is required",
+        message: 'Business ID is required',
       });
     }
 
     const filter = { businessId };
 
-    if (paymentMethod && paymentMethod !== "All") {
+    if (paymentMethod && paymentMethod !== 'All') {
       filter.paymentMethod = paymentMethod;
+    }
+
+    if (status && status !== 'All') {
+      filter.status = status;
     }
 
     if (startDate || endDate) {
@@ -133,16 +246,15 @@ router.get("/", async (req, res) => {
 
     const sales = await Sale.find(filter).sort({ saleDate: -1 });
 
-    res.status(200).json(sales);
+    return res.status(200).json(sales);
   } catch (error) {
-    console.error("Sales History Error:", error);
+    console.error('Sales History Error:', error);
 
-    res.status(500).json({
-      message: "Failed to fetch sales history",
+    return res.status(500).json({
+      message: 'Failed to fetch sales history',
       error: error.message,
     });
   }
 });
 
 module.exports = router;
-    

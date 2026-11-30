@@ -1,0 +1,29 @@
+# Ignore dependency directories (Docker will install them in the build stage)
+**/node_modules
+node_modules/
+
+# Ignore build artifacts
+**/dist
+dist/
+
+# Ignore environment files containing local secrets
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+
+# Ignore git and ide files
+.git
+.gitignore
+.vscode
+.idea
+.agent
+.agents
+.gemini
+.gsd
+
+# Ignore data directories and logs
+data/
+mongodb_data/
+logs/
+*.log

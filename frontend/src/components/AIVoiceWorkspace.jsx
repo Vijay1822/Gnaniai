@@ -1,9 +1,30 @@
-import { useState, useRef } from 'react';
-import { Mic, Square, Loader2, Sparkles, AudioLines } from 'lucide-react';
+import { useState, useRef, useEffect } from 'react';
+import {
+  Mic,
+  Square,
+  Loader2,
+  Sparkles,
+  AudioLines,
+  Send,
+  CheckCircle2,
+  XCircle,
+  AlertTriangle,
+  Undo2,
+  Trash2,
+  Volume2,
+  HelpCircle,
+} from 'lucide-react';
+import {
+  ensureBusinessInitialized,
+  sendVoiceSTT,
+  sendVoiceQuery,
+  confirmVoiceAction,
+  sendVoiceTTS,
+  undoInventoryTransaction,
+} from '../services/api';
 
 const convertToWav = async (audioBlob) => {
   const audioContext = new AudioContext();
-
   const audioBuffer = await audioContext.decodeAudioData(
     await audioBlob.arrayBuffer()
   );
@@ -36,7 +57,6 @@ const convertToWav = async (audioBlob) => {
   view.setUint32(40, samples.length * 2, true);
 
   let offset = 44;
-
   for (let i = 0; i < samples.length; i++) {
     const sample = Math.max(-1, Math.min(1, samples[i]));
     view.setInt16(
@@ -48,30 +68,257 @@ const convertToWav = async (audioBlob) => {
   }
 
   await audioContext.close();
-
   return new Blob([buffer], { type: 'audio/wav' });
 };
 
-function AIVoiceWorkspace() {
-    const [ttsText, setTtsText] = useState('');
-const [isSpeaking, setIsSpeaking] = useState(false);
-  const [isRecording, setIsRecording] = useState(false);
-  const [isProcessing, setIsProcessing] = useState(false);
+const cleanTextForSpeech = (text) => {
+  if (!text) return '';
+  return text
+    .replace(/[#*`_~]/g, '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\|/g, ' ')
+    .replace(/-{3,}/g, ' ')
+    .replace(/₹/g, 'Rupees ')
+    .replace(/\s+/g, ' ')
+    .trim();
+};
+
+const QUICK_COMMANDS = [
+  'Add 5 kg of Ashirvaad atta',
+  'Add 100 pieces of Colgate toothpaste',
+  'We sold 2 packets of Parle-G biscuits',
+  'Which products are running low?',
+  "Show today's sales",
+  'Create a purchase order for 20 kg of sugar',
+  'Undo my last stock update',
+];
+
+function AIVoiceWorkspace({ onNavigate }) {
+  const [stage, setStage] = useState('idle'); // idle | recording | processing | awaiting_confirmation | needs_clarification | completed | error
   const [transcript, setTranscript] = useState('');
+  const [textCommand, setTextCommand] = useState('');
+  const [aiResponse, setAiResponse] = useState('');
   const [error, setError] = useState('');
+  const [isSpeaking, setIsSpeaking] = useState(false);
+
+  const [pendingAction, setPendingAction] = useState(null);
+  const [lastUndoableTxId, setLastUndoableTxId] = useState(null);
+  const [history, setHistory] = useState([]);
 
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
+  const activeAudioRef = useRef(null);
+
+  useEffect(() => {
+    ensureBusinessInitialized().catch((err) => {
+      setError(err.message || 'Unable to connect to store session.');
+    });
+
+    return () => {
+      if (activeAudioRef.current) {
+        activeAudioRef.current.pause();
+      }
+    };
+  }, []);
+
+  const appendHistory = (role, text, statusBadge = '') => {
+    setHistory((prev) => [
+      ...prev,
+      {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        role,
+        text,
+        statusBadge,
+        time: new Date().toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      },
+    ]);
+  };
+
+  const handleSpeak = async (textOverride = '') => {
+    const speechText = cleanTextForSpeech(textOverride || aiResponse);
+    if (!speechText) return;
+
+    try {
+      if (activeAudioRef.current) {
+        activeAudioRef.current.pause();
+      }
+      setIsSpeaking(true);
+
+      const result = await sendVoiceTTS(speechText, 'en-IN', 'Shivani');
+      const audioBytes = Uint8Array.from(atob(result.audio), (char) =>
+        char.charCodeAt(0)
+      );
+      const audioBlob = new Blob([audioBytes], {
+        type: result.contentType || 'audio/mpeg',
+      });
+      const audioUrl = URL.createObjectURL(audioBlob);
+      const audio = new Audio(audioUrl);
+      activeAudioRef.current = audio;
+
+      audio.onended = () => {
+        URL.revokeObjectURL(audioUrl);
+        setIsSpeaking(false);
+      };
+
+      audio.onerror = () => {
+        URL.revokeObjectURL(audioUrl);
+        setIsSpeaking(false);
+      };
+
+      await audio.play();
+    } catch (err) {
+      setIsSpeaking(false);
+      console.warn('TTS playback note:', err.message);
+    }
+  };
+
+  const applyBrainResult = async (result, userText) => {
+    const answerText = result.answer || 'Done.';
+    setAiResponse(answerText);
+
+    if (result.status === 'awaiting_confirmation') {
+      setPendingAction({
+        pendingActionId: result.pendingActionId,
+        type: 'confirm',
+        summary: result.summary,
+      });
+      setLastUndoableTxId(null);
+      setStage('awaiting_confirmation');
+      appendHistory('assistant', answerText, 'Confirmation Needed');
+    } else if (result.status === 'needs_clarification') {
+      setPendingAction(
+        result.pendingActionId
+          ? {
+              pendingActionId: result.pendingActionId,
+              type: result.clarificationType || 'clarify',
+              candidates: result.candidates || [],
+            }
+          : null
+      );
+      setLastUndoableTxId(null);
+      setStage('needs_clarification');
+      appendHistory('assistant', answerText, 'Clarification');
+    } else if (result.status === 'cancelled') {
+      setPendingAction(null);
+      setStage('idle');
+      appendHistory('assistant', answerText, 'Cancelled');
+    } else if (result.status === 'error' || !result.success) {
+      setPendingAction(null);
+      setStage('error');
+      setError(answerText);
+      appendHistory('assistant', answerText, 'Failed');
+    } else {
+      setPendingAction(null);
+      setLastUndoableTxId(result.undoableTransactionId || null);
+      setStage('completed');
+      appendHistory(
+        'assistant',
+        answerText,
+        result.actionResult ? 'Executed' : 'Answered'
+      );
+
+      if (result.intent === 'billing_draft' && result.draftBill) {
+        window.dispatchEvent(
+          new CustomEvent('stocksaathi-load-draft-bill', {
+            detail: result.draftBill,
+          })
+        );
+        if (onNavigate) {
+          setTimeout(() => onNavigate('Sales & POS'), 1200);
+        }
+      } else if (result.intent === 'navigation' && result.destination && onNavigate) {
+        setTimeout(() => onNavigate(result.destination), 1000);
+      }
+    }
+
+    await handleSpeak(answerText);
+  };
+
+  const submitCommandText = async (inputText, extraPayload = {}) => {
+    const cleanInput = String(inputText || '').trim();
+    if (!cleanInput && !extraPayload.selectedProductId && !extraPayload.confirmDecision) {
+      return;
+    }
+
+    try {
+      setError('');
+      setStage('processing');
+      if (cleanInput) {
+        setTranscript(cleanInput);
+        appendHistory('user', cleanInput);
+      }
+
+      const result = await sendVoiceQuery({
+        transcript: cleanInput,
+        pendingActionId: pendingAction?.pendingActionId || undefined,
+        conversationHistory: history.slice(-6).map((h) => ({
+          role: h.role,
+          text: h.text,
+        })),
+        ...extraPayload,
+      });
+
+      await applyBrainResult(result, cleanInput);
+    } catch (err) {
+      setStage('error');
+      setError(err.message || 'Unable to process voice command.');
+    }
+  };
+
+  const handleConfirmDecision = async (decision) => {
+    if (!pendingAction?.pendingActionId) return;
+    try {
+      setError('');
+      setStage('processing');
+      appendHistory(
+        'user',
+        decision === 'confirm' ? 'Confirmed action' : 'Cancelled action'
+      );
+      const result = await confirmVoiceAction({
+        pendingActionId: pendingAction.pendingActionId,
+        decision,
+      });
+      await applyBrainResult(result, decision);
+    } catch (err) {
+      setStage('error');
+      setError(err.message || 'Failed to complete confirmation.');
+    }
+  };
+
+  const handleSelectCandidate = async (candidate) => {
+    if (!pendingAction?.pendingActionId) return;
+    await submitCommandText(candidate.name, {
+      selectedProductId: candidate._id,
+    });
+  };
+
+  const handleQuickUndo = async () => {
+    if (!lastUndoableTxId) return;
+    try {
+      setError('');
+      setStage('processing');
+      const res = await undoInventoryTransaction(
+        lastUndoableTxId,
+        'Quick Undo from Voice Workspace'
+      );
+      setLastUndoableTxId(null);
+      setAiResponse(res.message);
+      setStage('completed');
+      appendHistory('assistant', res.message, 'Undone');
+      await handleSpeak(res.message);
+    } catch (err) {
+      setStage('error');
+      setError(err.message || 'Could not undo transaction.');
+    }
+  };
 
   const startRecording = async () => {
     try {
       setError('');
-      setTranscript('');
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-      });
-
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mediaRecorder = new MediaRecorder(stream);
 
       mediaRecorderRef.current = mediaRecorder;
@@ -87,369 +334,398 @@ const [isSpeaking, setIsSpeaking] = useState(false);
         const audioBlob = new Blob(audioChunksRef.current, {
           type: mediaRecorder.mimeType || 'audio/webm',
         });
-
         stream.getTracks().forEach((track) => track.stop());
-
-        await sendAudioToGnani(audioBlob);
+        await processAudioBlob(audioBlob);
       };
 
       mediaRecorder.start();
-      setIsRecording(true);
+      setStage('recording');
     } catch (err) {
-      setError('Microphone access denied or unavailable.');
+      setStage('error');
+      setError(
+        'Microphone access is unavailable or denied. You can type your command below instead.'
+      );
       console.error(err);
     }
   };
 
   const stopRecording = () => {
-    if (mediaRecorderRef.current && isRecording) {
+    if (mediaRecorderRef.current && stage === 'recording') {
       mediaRecorderRef.current.stop();
-      setIsRecording(false);
-      setIsProcessing(true);
+      setStage('processing');
     }
   };
 
- const sendAudioToGnani = async (audioBlob) => {
-  try {
-    const wavBlob = await convertToWav(audioBlob);
-
-    const formData = new FormData();
-    formData.append("audio_file", wavBlob, "recording.wav");
-
-    // STEP 1: Gnani STT
-    const sttResponse = await fetch(
-      "http://localhost:5000/api/voice/stt",
-      {
-        method: "POST",
-        body: formData,
+  const processAudioBlob = async (audioBlob) => {
+    try {
+      setError('');
+      let blobToSend = audioBlob;
+      let filename = 'recording.webm';
+      try {
+        blobToSend = await convertToWav(audioBlob);
+        filename = 'recording.wav';
+      } catch (wavErr) {
+        console.warn('WAV conversion fallback to direct blob:', wavErr);
       }
-    );
+      const formData = new FormData();
+      formData.append('audio_file', blobToSend, filename);
 
-    const sttResult = await sttResponse.json();
-
-    if (!sttResponse.ok || !sttResult.success) {
-      throw new Error(
-        sttResult.message || "Gnani speech recognition failed."
-      );
-    }
-
-    const data = sttResult.data;
-
-    const recognizedText =
-      data?.transcript ||
-      data?.text ||
-      data?.result?.transcript ||
-      data?.results?.[0]?.transcript ||
-      "";
-
-    if (!recognizedText.trim()) {
-      setTranscript(
-        "No speech detected. Please speak clearly and try again."
-      );
-      return;
-    }
-
-    setTranscript(recognizedText);
-
-    // STEP 2: Get business ID
-    const businessId = localStorage.getItem("businessId");
-
-    if (!businessId) {
-      throw new Error(
-        "Business ID not found in localStorage."
-      );
-    }
-
-    // STEP 3: Send transcript to StockSaathi AI Brain
-    const brainResponse = await fetch(
-      "http://localhost:5000/api/voice-assistant/query",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          businessId,
-          transcript: recognizedText,
-        }),
+      const sttData = await sendVoiceSTT(formData);
+      if (sttData?.configured === false) {
+        setStage('idle');
+        setError('Voice recognition API key is not configured on backend. You can type your command below.');
+        return;
       }
-    );
 
-    const brainResult = await brainResponse.json();
+      const recognizedText =
+        sttData?.data?.transcript ||
+        sttData?.transcript ||
+        sttData?.text ||
+        sttData?.result?.transcript ||
+        sttData?.results?.[0]?.transcript ||
+        '';
 
-    if (!brainResponse.ok || !brainResult.success) {
-      throw new Error(
-        brainResult.message || "StockSaathi AI Brain failed."
+      if (!recognizedText.trim()) {
+        setStage('needs_clarification');
+        setAiResponse('No speech detected. Please speak clearly and try again.');
+        return;
+      }
+
+      await submitCommandText(recognizedText);
+    } catch (err) {
+      setStage('idle');
+      const isUnconfigured = err?.message?.includes('not configured') || err?.message?.includes('503');
+      setError(
+        isUnconfigured
+          ? 'Voice recognition API key is not configured on backend. You can type your command below.'
+          : err.message || 'Voice processing failed.'
       );
     }
+  };
 
-    // Display the AI answer
-    setTtsText(brainResult.answer);
-
-    // STEP 4: Automatically speak AI answer using Gnani TTS
-    await handleSpeak(brainResult.answer);
-  } catch (err) {
-    setError(err.message || "Unable to process voice query.");
-    console.error("Voice assistant error:", err);
-  } finally {
-    setIsProcessing(false);
-  }
-};
-
-  const handleSpeak = async (textOverride = "") => {
-  const speechText = textOverride || ttsText;
-
-  if (!speechText.trim()) {
-    setError("Please enter text to speak.");
-    return;
-  }
-
-  try {
-    setError('');
-    setIsSpeaking(true);
-
-    const response = await fetch('http://localhost:5000/api/voice/tts', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-     body: JSON.stringify({
-  text: speechText,
-  language: 'en-IN',
-  voice: 'Kaveri',
-}),
-    });
-
-    const result = await response.json();
-    
-    if (!response.ok || !result.success) {
-      throw new Error(result.message || 'Speech generation failed.');
-    }
-
-    const audioBytes = Uint8Array.from(
-      atob(result.audio),
-      (char) => char.charCodeAt(0)
-    );
-
-    const audioBlob = new Blob([audioBytes], {
-      type: result.contentType || 'audio/mpeg',
-    });
-
-    const audioUrl = URL.createObjectURL(audioBlob);
-    const audio = new Audio(audioUrl);
-
-    audio.onended = () => {
-      URL.revokeObjectURL(audioUrl);
-      setIsSpeaking(false);
-    };
-
-    audio.onerror = () => {
-      URL.revokeObjectURL(audioUrl);
-      setIsSpeaking(false);
-      setError('Unable to play generated audio.');
-    };
-
-    await audio.play();
-  } catch (err) {
-    setError(err.message || 'Text-to-speech failed.');
-    setIsSpeaking(false);
-    console.error('TTS Error:', err);
-  }
-};
+  const stageLabel = {
+    idle: 'Ready for voice or text command',
+    recording: 'Listening to you… press Stop when done',
+    processing: 'Understanding intent & updating store records…',
+    awaiting_confirmation: 'Waiting for your confirmation',
+    needs_clarification: 'Needs quick clarification',
+    completed: 'Operation completed & verified in database',
+    error: 'Action could not be completed',
+  }[stage];
 
   return (
-    <section className="feature-placeholder">
-      <div className="feature-placeholder-eyebrow">
-        STOCKSAATHI AI · VOICE INTELLIGENCE
+    <section className="voice-workspace">
+      <div className="voice-ws-header">
+        <div>
+          <span className="inventory-eyebrow">
+            STOCKSAATHI AI · VOICE-FIRST OPERATIONS
+          </span>
+          <h2>AI Voice Workspace</h2>
+          <p>
+            Operate inventory, sales bills, and purchase orders in English,
+            Hindi, or Telugu.
+          </p>
+        </div>
+
+        <div className={`voice-status-pill stage-${stage}`}>
+          <span className="voice-status-dot" />
+          {stageLabel}
+        </div>
       </div>
 
-      <h1>AI Voice Workspace</h1>
+      <div className="voice-ws-grid">
+        {/* Main Voice & Action Panel */}
+        <div className="voice-main-card">
+          <div
+            className={`voice-mic-circle ${
+              stage === 'recording'
+                ? 'is-recording'
+                : stage === 'processing'
+                ? 'is-processing'
+                : ''
+            }`}
+          >
+            {stage === 'processing' ? (
+              <Loader2 size={34} className="voice-spin" />
+            ) : stage === 'recording' ? (
+              <AudioLines size={34} />
+            ) : (
+              <Mic size={34} />
+            )}
+          </div>
 
-      <p>
-        Manage your store using Telugu, English or Hindi voice commands.
-      </p>
+          <h3>
+            {stage === 'recording'
+              ? 'Listening…'
+              : stage === 'processing'
+              ? 'Processing Command…'
+              : stage === 'awaiting_confirmation'
+              ? 'Confirm Before Applying'
+              : stage === 'needs_clarification'
+              ? 'Need Quick Clarification'
+              : 'Talk to StockSaathi'}
+          </h3>
 
-      <div
-        style={{
-          maxWidth: '700px',
-          margin: '32px auto',
-          padding: '32px',
-          background: '#fffdf8',
-          border: '1px solid #eae7df',
-          borderRadius: '24px',
-          textAlign: 'center',
-        }}
-      >
-        <div
-          style={{
-            width: '80px',
-            height: '80px',
-            margin: '0 auto 20px',
-            borderRadius: '50%',
-            background: isRecording ? '#fce8e5' : '#e8f0e8',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          {isProcessing ? (
-            <Loader2 size={32} color="#426b52" />
-          ) : isRecording ? (
-            <AudioLines size={32} color="#c77a69" />
-          ) : (
-            <Mic size={32} color="#426b52" />
+          <p className="voice-mic-hint">
+            Speak naturally: e.g. "Add 5 kg of Ashirvaad atta" or "We sold 2
+            packets of biscuits".
+          </p>
+
+          <button
+            className={`voice-record-btn ${
+              stage === 'recording' ? 'recording' : ''
+            }`}
+            onClick={stage === 'recording' ? stopRecording : startRecording}
+            disabled={stage === 'processing'}
+          >
+            {stage === 'recording' ? (
+              <>
+                <Square size={17} />
+                Stop Recording
+              </>
+            ) : stage === 'processing' ? (
+              <>
+                <Loader2 size={17} className="voice-spin" />
+                Processing…
+              </>
+            ) : (
+              <>
+                <Mic size={17} />
+                {pendingAction ? 'Speak Reply' : 'Start Recording'}
+              </>
+            )}
+          </button>
+
+          {/* Text input fallback */}
+          <form
+            className="voice-text-fallback"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!textCommand.trim() || stage === 'processing') return;
+              const cmd = textCommand;
+              setTextCommand('');
+              submitCommandText(cmd);
+            }}
+          >
+            <input
+              type="text"
+              value={textCommand}
+              onChange={(e) => setTextCommand(e.target.value)}
+              placeholder="Or type command / reply (English, Hindi, Telugu)..."
+              disabled={stage === 'processing'}
+            />
+            <button
+              type="submit"
+              disabled={stage === 'processing' || !textCommand.trim()}
+              title="Send command"
+            >
+              <Send size={16} />
+              Run
+            </button>
+          </form>
+
+          {/* Sample quick command chips */}
+          <div className="voice-quick-chips">
+            {QUICK_COMMANDS.map((cmd) => (
+              <button
+                key={cmd}
+                type="button"
+                disabled={stage === 'processing'}
+                onClick={() => submitCommandText(cmd)}
+              >
+                {cmd}
+              </button>
+            ))}
+          </div>
+
+          {error && (
+            <div className="voice-alert-banner error">
+              <AlertTriangle size={17} />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {/* Pending Confirmation Card */}
+          {stage === 'awaiting_confirmation' && pendingAction && (
+            <div className="voice-confirm-box">
+              <div className="voice-confirm-title">
+                <AlertTriangle size={18} />
+                <strong>Confirm Action</strong>
+              </div>
+              <p>{pendingAction.summary}</p>
+              <div className="voice-confirm-actions">
+                <button
+                  className="voice-btn-confirm"
+                  onClick={() => handleConfirmDecision('confirm')}
+                >
+                  <CheckCircle2 size={16} />
+                  Confirm & Execute
+                </button>
+                <button
+                  className="voice-btn-cancel"
+                  onClick={() => handleConfirmDecision('cancel')}
+                >
+                  <XCircle size={16} />
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Product Disambiguation / Reason Clarification */}
+          {stage === 'needs_clarification' && pendingAction && (
+            <div className="voice-clarify-box">
+              <div className="voice-confirm-title">
+                <HelpCircle size={18} />
+                <strong>
+                  {pendingAction.type === 'select_product'
+                    ? 'Select Matching Product'
+                    : 'Specify Reason'}
+                </strong>
+              </div>
+
+              {pendingAction.type === 'select_product' &&
+                pendingAction.candidates?.length > 0 && (
+                  <div className="voice-candidate-list">
+                    {pendingAction.candidates.map((cand) => (
+                      <button
+                        key={cand._id}
+                        className="voice-candidate-btn"
+                        onClick={() => handleSelectCandidate(cand)}
+                      >
+                        <strong>{cand.name}</strong>
+                        <span>
+                          {cand.currentStock} {cand.unit} in stock
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+              {pendingAction.type === 'provide_reason' && (
+                <div className="voice-candidate-list">
+                  {['Damaged stock', 'Expired items', 'Manual stock correction'].map(
+                    (reason) => (
+                      <button
+                        key={reason}
+                        className="voice-candidate-btn"
+                        onClick={() => submitCommandText(reason)}
+                      >
+                        <strong>{reason}</strong>
+                      </button>
+                    )
+                  )}
+                </div>
+              )}
+
+              <div className="voice-confirm-actions">
+                <button
+                  className="voice-btn-cancel"
+                  onClick={() => handleConfirmDecision('cancel')}
+                >
+                  <XCircle size={15} />
+                  Cancel Clarification
+                </button>
+              </div>
+            </div>
+          )}
+
+          {transcript && (
+            <div className="voice-result-box">
+              <div className="voice-result-label">
+                <Sparkles size={15} />
+                Recognized Input
+              </div>
+              <p>{transcript}</p>
+            </div>
+          )}
+
+          {aiResponse && (
+            <div className="voice-result-box ai-box">
+              <div className="voice-result-head">
+                <div className="voice-result-label">
+                  <CheckCircle2 size={15} />
+                  StockSaathi AI Response
+                </div>
+                <div className="voice-response-tools">
+                  {lastUndoableTxId && (
+                    <button
+                      type="button"
+                      className="voice-mini-btn undo"
+                      onClick={handleQuickUndo}
+                    >
+                      <Undo2 size={14} />
+                      Undo
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="voice-mini-btn"
+                    onClick={() => handleSpeak(aiResponse)}
+                    disabled={isSpeaking}
+                  >
+                    <Volume2 size={14} />
+                    {isSpeaking ? 'Speaking…' : 'Speak'}
+                  </button>
+                </div>
+              </div>
+              <p style={{ whiteSpace: 'pre-line' }}>{aiResponse}</p>
+            </div>
           )}
         </div>
 
-        <h2 style={{ color: '#304b38', marginBottom: '8px' }}>
-          {isRecording
-            ? 'Listening to you...'
-            : isProcessing
-            ? 'Processing your voice...'
-            : 'Talk to StockSaathi'}
-        </h2>
-
-        <p style={{ color: '#89897f', marginBottom: '24px' }}>
-          {isRecording
-            ? 'Speak clearly. Press Stop when you finish.'
-            : isProcessing
-            ? 'Gnani AI is converting your speech to text.'
-            : 'Press the microphone and speak your business command.'}
-        </p>
-
-        <button
-          onClick={isRecording ? stopRecording : startRecording}
-          disabled={isProcessing}
-          style={{
-            padding: '14px 28px',
-            border: 'none',
-            borderRadius: '14px',
-            background: isRecording ? '#c77a69' : '#426b52',
-            color: '#ffffff',
-            fontSize: '15px',
-            fontWeight: '600',
-            cursor: isProcessing ? 'not-allowed' : 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '10px',
-            opacity: isProcessing ? 0.7 : 1,
-          }}
-        >
-          {isRecording ? (
-            <>
-              <Square size={17} />
-              Stop Recording
-            </>
-          ) : isProcessing ? (
-            <>
-              <Loader2 size={17} />
-              Processing...
-            </>
-          ) : (
-            <>
-              <Mic size={17} />
-              Start Recording
-            </>
-          )}
-        </button>
-
-        {error && (
-          <div
-            style={{
-              marginTop: '20px',
-              color: '#b74736',
-              background: '#fce8e5',
-              padding: '12px',
-              borderRadius: '10px',
-            }}
-          >
-            {error}
-          </div>
-        )}
-
-        {transcript && (
-          <div
-            style={{
-              marginTop: '28px',
-              padding: '20px',
-              borderRadius: '14px',
-              background: '#f4f3ec',
-              textAlign: 'left',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                color: '#426b52',
-                fontWeight: '600',
-                marginBottom: '12px',
-              }}
-            >
-              <Sparkles size={17} />
-              Recognized Speech
+        {/* Conversation History Panel */}
+        <aside className="voice-history-card">
+          <div className="voice-history-header">
+            <div>
+              <h3>Session Log</h3>
+              <p>Audited voice & AI actions</p>
             </div>
-
-            <p
-              style={{
-                color: '#304b38',
-                whiteSpace: 'pre-wrap',
-                overflowWrap: 'anywhere',
-              }}
-            >
-              {transcript}
-            </p>
+            {history.length > 0 && (
+              <button
+                className="voice-clear-btn"
+                onClick={() => {
+                  setHistory([]);
+                  setTranscript('');
+                  setAiResponse('');
+                  setError('');
+                  setPendingAction(null);
+                  setLastUndoableTxId(null);
+                  setStage('idle');
+                }}
+              >
+                <Trash2 size={14} />
+                Clear
+              </button>
+            )}
           </div>
-        )}
+
+          <div className="voice-history-list">
+            {history.length === 0 ? (
+              <div className="voice-history-empty">
+                <Mic size={24} />
+                <p>Your voice commands and confirmations will appear here.</p>
+              </div>
+            ) : (
+              history.map((item) => (
+                <div
+                  key={item.id}
+                  className={`voice-history-item ${item.role}`}
+                >
+                  <div className="voice-history-meta">
+                    <span>{item.role === 'user' ? 'You' : 'StockSaathi AI'}</span>
+                    <span>
+                      {item.statusBadge ? `${item.statusBadge} · ` : ''}
+                      {item.time}
+                    </span>
+                  </div>
+                  <p>{item.text}</p>
+                </div>
+              ))
+            )}
+          </div>
+        </aside>
       </div>
-      <div
-  style={{
-    marginTop: '28px',
-    padding: '20px',
-    borderRadius: '14px',
-    background: '#f4f3ec',
-    textAlign: 'left',
-  }}
->
-  <h3 style={{ color: '#304b38', marginBottom: '12px' }}>
-    AI Voice Response
-  </h3>
-
-  <textarea
-    value={ttsText}
-    onChange={(e) => setTtsText(e.target.value)}
-    placeholder="Enter text for StockSaathi to speak..."
-    rows={4}
-    style={{
-      width: '100%',
-      padding: '12px',
-      borderRadius: '10px',
-      border: '1px solid #d8d8cc',
-      resize: 'vertical',
-      fontSize: '14px',
-      boxSizing: 'border-box',
-    }}
-  />
-
-  <button
-    onClick={handleSpeak}
-    disabled={isSpeaking}
-    style={{
-      marginTop: '12px',
-      padding: '12px 20px',
-      border: 'none',
-      borderRadius: '12px',
-      background: '#426b52',
-      color: '#fff',
-      fontWeight: '600',
-      cursor: isSpeaking ? 'not-allowed' : 'pointer',
-      opacity: isSpeaking ? 0.7 : 1,
-    }}
-  >
-    {isSpeaking ? 'Generating / Playing...' : '🔊 Speak Text'}
-  </button>
-</div>
     </section>
   );
 }

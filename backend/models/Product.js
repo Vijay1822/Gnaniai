@@ -1,4 +1,3 @@
-
 const mongoose = require('mongoose');
 
 const productSchema = new mongoose.Schema(
@@ -7,6 +6,7 @@ const productSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Business',
       required: true,
+      index: true,
     },
 
     name: {
@@ -15,20 +15,45 @@ const productSchema = new mongoose.Schema(
       trim: true,
     },
 
+    brand: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+
     sku: {
       type: String,
       required: true,
       trim: true,
     },
 
+    barcode: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+
     category: {
       type: String,
       default: 'General',
+      trim: true,
     },
 
     unit: {
       type: String,
       enum: [
+        'kg',
+        'g',
+        'litre',
+        'ml',
+        'packet',
+        'pouch',
+        'bottle',
+        'box',
+        'piece',
+        'bag',
+        'carton',
+        // Legacy capitalized variants preserved for existing records
         'Piece',
         'Box',
         'Carton',
@@ -39,7 +64,7 @@ const productSchema = new mongoose.Schema(
         'Pack',
         'Bottle',
       ],
-      default: 'Piece',
+      default: 'piece',
     },
 
     costPrice: {
@@ -57,13 +82,41 @@ const productSchema = new mongoose.Schema(
     currentStock: {
       type: Number,
       default: 0,
-      min: 0,
     },
 
     minimumStock: {
       type: Number,
       default: 5,
       min: 0,
+    },
+
+    targetStock: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    aliases: {
+      type: [String],
+      default: [],
+    },
+
+    image: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+
+    supplierId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Supplier',
+      default: null,
+    },
+
+    location: {
+      type: String,
+      trim: true,
+      default: 'Main Store',
     },
 
     expiryDate: {
@@ -76,6 +129,11 @@ const productSchema = new mongoose.Schema(
       default: false,
     },
 
+    lastRestockedAt: {
+      type: Date,
+      default: Date.now,
+    },
+
     isActive: {
       type: Boolean,
       default: true,
@@ -85,9 +143,6 @@ const productSchema = new mongoose.Schema(
 );
 
 // Prevent duplicate SKUs within the same business
-productSchema.index(
-  { businessId: 1, sku: 1 },
-  { unique: true }
-);
+productSchema.index({ businessId: 1, sku: 1 }, { unique: true });
 
 module.exports = mongoose.model('Product', productSchema);

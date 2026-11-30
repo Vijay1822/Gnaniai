@@ -1,0 +1,72 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: stocksaathi-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - stocksaathi-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: stocksaathi-backend
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - NODE_ENV=production
+      - MONGO_URI=mongodb://mongo:27017/stocksaathi
+      - JWT_SECRET=${JWT_SECRET:-stocksaathi_default_eval_jwt_secret_2026}
+      - GNANI_API_KEY=${GNANI_API_KEY:-}
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - GROQ_MODEL=${GROQ_MODEL:-openai/gpt-oss-20b}
+      - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID:-}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - stocksaathi-network
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:5000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 8s
+      timeout: 5s
+      retries: 5
+      start_period: 8s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: stocksaathi-frontend
+    restart: unless-stopped
+    ports:
+      - "5173:5173"
+    environment:
+      - PORT=5173
+      - HOST=0.0.0.0
+      - VITE_API_URL=${VITE_API_URL:-http://localhost:5000/api}
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - stocksaathi-network
+
+volumes:
+  mongodb_data:
+    driver: local
+
+networks:
+  stocksaathi-network:
+    driver: bridge

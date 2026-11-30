@@ -1,5 +1,4 @@
-
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from 'react';
 import {
   Receipt,
   IndianRupee,
@@ -10,34 +9,51 @@ import {
   CalendarDays,
   Banknote,
   LoaderCircle,
-} from "lucide-react";
+  Eye,
+  RotateCcw,
+  Download,
+  Printer,
+  X,
+} from 'lucide-react';
 
-import { getSales } from "../services/api";
+import {
+  getSales,
+  getSalesSummary,
+  returnOrCancelSale,
+  getSalesReportCsvUrl,
+} from '../services/api';
 
 function SalesHistory() {
   const [sales, setSales] = useState([]);
-  const [paymentFilter, setPaymentFilter] = useState("All");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [search, setSearch] = useState("");
+  const [summary, setSummary] = useState(null);
+  const [paymentFilter, setPaymentFilter] = useState('All');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [selectedSale, setSelectedSale] = useState(null);
 
   const loadSales = async () => {
     try {
       setLoading(true);
-      setError("");
+      setError('');
 
-      const data = await getSales({
-        paymentMethod: paymentFilter,
-        startDate,
-        endDate,
-      });
+      const [salesData, summaryData] = await Promise.all([
+        getSales({
+          paymentMethod: paymentFilter,
+          startDate,
+          endDate,
+        }),
+        getSalesSummary().catch(() => null),
+      ]);
 
-      setSales(data);
+      setSales(Array.isArray(salesData) ? salesData : []);
+      setSummary(summaryData);
     } catch (err) {
-      console.error("Sales history error:", err);
-      setError(err.message || "Unable to load sales history.");
+      console.error('Sales history error:', err);
+      setError(err.message || 'Unable to load sales history.');
     } finally {
       setLoading(false);
     }
@@ -45,69 +61,92 @@ function SalesHistory() {
 
   useEffect(() => {
     loadSales();
+    window.addEventListener('stocksaathi-data-updated', loadSales);
+    return () => {
+      window.removeEventListener('stocksaathi-data-updated', loadSales);
+    };
   }, [paymentFilter, startDate, endDate]);
 
-  const totalRevenue = useMemo(
-    () => sales.reduce((total, sale) => total + sale.totalAmount, 0),
+  const completedSales = useMemo(
+    () => sales.filter((s) => (s.status || 'completed') === 'completed'),
     [sales]
   );
 
-  const transactionCount = sales.length;
+  const totalRevenue = useMemo(
+    () => completedSales.reduce((total, sale) => total + sale.totalAmount, 0),
+    [completedSales]
+  );
 
-  const averageBill = transactionCount
-    ? totalRevenue / transactionCount
-    : 0;
+  const transactionCount = completedSales.length;
+  const averageBill = transactionCount ? totalRevenue / transactionCount : 0;
 
   const filteredSales = sales.filter((sale) => {
     const query = search.toLowerCase();
-
-    const customerMatches = sale.customerName
-      ?.toLowerCase()
-      .includes(query);
-
-    const paymentMatches = sale.paymentMethod
-      ?.toLowerCase()
-      .includes(query);
-
+    const invoiceMatches = sale.invoiceNumber?.toLowerCase().includes(query);
+    const customerMatches = sale.customerName?.toLowerCase().includes(query);
+    const paymentMatches = sale.paymentMethod?.toLowerCase().includes(query);
     const itemMatches = sale.items?.some((item) =>
       item.productName?.toLowerCase().includes(query)
     );
-
-    return customerMatches || paymentMatches || itemMatches;
+    return invoiceMatches || customerMatches || paymentMatches || itemMatches;
   });
 
   const paymentTotals = useMemo(() => {
-    return sales.reduce((totals, sale) => {
-      const method = sale.paymentMethod || "Cash";
-
+    return completedSales.reduce((totals, sale) => {
+      const method = sale.paymentMethod || 'Cash';
       totals[method] = (totals[method] || 0) + sale.totalAmount;
-
       return totals;
     }, {});
-  }, [sales]);
+  }, [completedSales]);
 
   const revenueByDay = useMemo(() => {
     const dailyTotals = {};
-
-    sales.forEach((sale) => {
-      const day = new Date(sale.saleDate).toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
+    completedSales.forEach((sale) => {
+      const day = new Date(sale.saleDate).toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
       });
-
       dailyTotals[day] = (dailyTotals[day] || 0) + sale.totalAmount;
     });
-
     return Object.entries(dailyTotals)
       .map(([date, revenue]) => ({ date, revenue }))
       .reverse()
       .slice(-7);
-  }, [sales]);
+  }, [completedSales]);
 
   const formatCurrency = (value) =>
-    `₹${Number(value || 0).toLocaleString("en-IN", {
+    `₹${Number(value || 0).toLocaleString('en-IN', {
       maximumFractionDigits: 2,
     })}`;
+
+  const handleReturnSale = async (sale) => {
+    const ok = window.confirm(
+      `Return / cancel bill ${sale.invoiceNumber || sale._id} (${formatCurrency(
+        sale.totalAmount
+      )}) and restore stock to inventory?`
+    );
+    if (!ok) return;
+
+    try {
+      setError('');
+      setNotice('');
+      const res = await returnOrCancelSale(
+        sale._id,
+        'returned',
+        'Returned from Sales History'
+      );
+      setNotice(res.message);
+      setSelectedSale(null);
+      await loadSales();
+    } catch (err) {
+      setError(err.message || 'Could not process sale return.');
+    }
+  };
+
+  const handleDownloadCsv = async () => {
+    const url = await getSalesReportCsvUrl({ startDate, endDate });
+    window.open(url, '_blank');
+  };
 
   return (
     <section className="sales-history">
@@ -116,15 +155,120 @@ function SalesHistory() {
           <p className="section-eyebrow">BUSINESS PERFORMANCE</p>
           <h2>Sales History & Analytics</h2>
           <p className="sales-history-subtitle">
-            Understand revenue, payments, and customer transactions.
+            Daily & monthly revenue, real profit, invoices, and safe returns.
           </p>
         </div>
 
-        <button className="sales-refresh-button" onClick={loadSales}>
-          <RefreshCw size={16} />
-          Refresh
-        </button>
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <button className="catalog-secondary" onClick={handleDownloadCsv}>
+            <Download size={15} />
+            Export CSV
+          </button>
+          <button className="sales-refresh-button" onClick={loadSales}>
+            <RefreshCw size={16} />
+            Refresh
+          </button>
+        </div>
       </div>
+
+      {notice && (
+        <div className="pos-message success" style={{ marginBottom: '14px' }}>
+          <span>{notice}</span>
+        </div>
+      )}
+
+      {/* Selected Sale Detail Modal */}
+      {selectedSale && (
+        <div className="modal-backdrop">
+          <div className="modal-card invoice-modal">
+            <div className="modal-header">
+              <h3>
+                Invoice {selectedSale.invoiceNumber || selectedSale._id.slice(-6)}
+              </h3>
+              <button
+                className="catalog-icon-button"
+                onClick={() => setSelectedSale(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="invoice-body">
+              <div className="invoice-meta">
+                <div>
+                  <strong>Customer:</strong> {selectedSale.customerName}
+                </div>
+                <div>
+                  <strong>Status:</strong>{' '}
+                  {(selectedSale.status || 'completed').toUpperCase()}
+                </div>
+                <div>
+                  <strong>Date:</strong>{' '}
+                  {new Date(selectedSale.saleDate).toLocaleString('en-IN')}
+                </div>
+                <div>
+                  <strong>Payment:</strong> {selectedSale.paymentMethod}
+                </div>
+              </div>
+              <table className="invoice-table">
+                <thead>
+                  <tr>
+                    <th>Item</th>
+                    <th>Qty</th>
+                    <th>Price</th>
+                    <th>Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {selectedSale.items?.map((item, idx) => (
+                    <tr key={idx}>
+                      <td>{item.productName}</td>
+                      <td>
+                        {item.quantity} {item.unit || ''}
+                      </td>
+                      <td>₹{item.price}</td>
+                      <td>{formatCurrency(item.subtotal)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="invoice-totals">
+                {selectedSale.discountAmount > 0 && (
+                  <div>
+                    <span>Discount</span>
+                    <span>−{formatCurrency(selectedSale.discountAmount)}</span>
+                  </div>
+                )}
+                <div className="invoice-grand">
+                  <strong>Total</strong>
+                  <strong>{formatCurrency(selectedSale.totalAmount)}</strong>
+                </div>
+              </div>
+            </div>
+            <div className="catalog-form-actions">
+              {(selectedSale.status || 'completed') === 'completed' && (
+                <button
+                  className="catalog-secondary danger-text"
+                  onClick={() => handleReturnSale(selectedSale)}
+                >
+                  <RotateCcw size={15} /> Return & Restore Stock
+                </button>
+              )}
+              <button
+                className="catalog-secondary"
+                onClick={() => window.print()}
+              >
+                <Printer size={15} /> Print
+              </button>
+              <button
+                className="catalog-primary"
+                onClick={() => setSelectedSale(null)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Metrics */}
       <div className="sales-metrics-grid">
@@ -132,27 +276,31 @@ function SalesHistory() {
           <div className="sales-metric-icon">
             <IndianRupee size={20} />
           </div>
-          <p>Total Revenue</p>
-          <h3>{formatCurrency(totalRevenue)}</h3>
-          <span>Revenue from filtered transactions</span>
-        </div>
-
-        <div className="sales-metric-card">
-          <div className="sales-metric-icon">
-            <Receipt size={20} />
-          </div>
-          <p>Total Transactions</p>
-          <h3>{transactionCount}</h3>
-          <span>Completed bills</span>
+          <p>Today's Revenue</p>
+          <h3>{formatCurrency(summary?.todayRevenue ?? totalRevenue)}</h3>
+          <span>{summary?.todayBills ?? 0} bills today</span>
         </div>
 
         <div className="sales-metric-card">
           <div className="sales-metric-icon">
             <TrendingUp size={20} />
           </div>
+          <p>Monthly Revenue & Profit</p>
+          <h3>{formatCurrency(summary?.monthRevenue ?? totalRevenue)}</h3>
+          <span>
+            {summary?.monthProfitHasCostData
+              ? `Est. profit: ${formatCurrency(summary.monthProfit)}`
+              : 'Cost data unavailable for some bills'}
+          </span>
+        </div>
+
+        <div className="sales-metric-card">
+          <div className="sales-metric-icon">
+            <Receipt size={20} />
+          </div>
           <p>Average Bill Value</p>
           <h3>{formatCurrency(averageBill)}</h3>
-          <span>Revenue per transaction</span>
+          <span>Across {transactionCount} completed bills</span>
         </div>
 
         <div className="sales-metric-card">
@@ -161,7 +309,7 @@ function SalesHistory() {
           </div>
           <p>UPI Revenue</p>
           <h3>{formatCurrency(paymentTotals.UPI || 0)}</h3>
-          <span>Revenue paid through UPI</span>
+          <span>Digital collections</span>
         </div>
       </div>
 
@@ -170,7 +318,7 @@ function SalesHistory() {
         <div className="sales-chart-heading">
           <div>
             <h3>Revenue Trend</h3>
-            <p>Daily revenue based on selected date range</p>
+            <p>Daily completed sales revenue</p>
           </div>
           <TrendingUp size={20} />
         </div>
@@ -178,7 +326,7 @@ function SalesHistory() {
         {revenueByDay.length === 0 ? (
           <div className="sales-chart-empty">
             <TrendingUp size={28} />
-            <p>No revenue data available yet.</p>
+            <p>No completed sales data available yet.</p>
           </div>
         ) : (
           <div className="sales-revenue-bars">
@@ -187,18 +335,12 @@ function SalesHistory() {
                 ...revenueByDay.map((day) => day.revenue),
                 1
               );
-
-              const height = Math.max(
-                (entry.revenue / maxRevenue) * 100,
-                5
-              );
-
+              const height = Math.max((entry.revenue / maxRevenue) * 100, 5);
               return (
                 <div className="sales-revenue-bar-column" key={entry.date}>
                   <span className="sales-revenue-bar-value">
                     {formatCurrency(entry.revenue)}
                   </span>
-
                   <div className="sales-revenue-bar-track">
                     <div
                       className="sales-revenue-bar"
@@ -206,10 +348,7 @@ function SalesHistory() {
                       title={formatCurrency(entry.revenue)}
                     />
                   </div>
-
-                  <span className="sales-revenue-bar-date">
-                    {entry.date}
-                  </span>
+                  <span className="sales-revenue-bar-date">{entry.date}</span>
                 </div>
               );
             })}
@@ -221,11 +360,11 @@ function SalesHistory() {
       <div className="sales-payment-breakdown">
         <div className="sales-payment-breakdown-heading">
           <h3>Payment Breakdown</h3>
-          <p>Revenue grouped by payment method</p>
+          <p>Completed revenue grouped by payment method</p>
         </div>
 
         <div className="sales-payment-method-grid">
-          {["Cash", "UPI", "Card", "Credit"].map((method) => (
+          {['Cash', 'UPI', 'Card', 'Credit'].map((method) => (
             <div className="sales-payment-method-card" key={method}>
               <div className="sales-payment-method-icon">
                 <Banknote size={18} />
@@ -242,7 +381,7 @@ function SalesHistory() {
         <div className="sales-transactions-heading">
           <div>
             <h3>Transaction History</h3>
-            <p>Review all completed bills.</p>
+            <p>Inspect bills, print receipts, or process returns.</p>
           </div>
         </div>
 
@@ -250,7 +389,7 @@ function SalesHistory() {
           <div className="sales-history-search">
             <Search size={17} />
             <input
-              placeholder="Search customer, product, or payment..."
+              placeholder="Search invoice, customer, product..."
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
@@ -306,48 +445,73 @@ function SalesHistory() {
             <table className="sales-history-table">
               <thead>
                 <tr>
+                  <th>Invoice</th>
                   <th>Customer</th>
                   <th>Date & Time</th>
-                  <th>Items</th>
                   <th>Payment</th>
+                  <th>Status</th>
                   <th>Total</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
 
               <tbody>
-                {filteredSales.map((sale) => (
-                  <tr key={sale._id}>
-                    <td>
-                      <strong>
-                        {sale.customerName || "Walk-in Customer"}
-                      </strong>
-                    </td>
-
-                    <td>
-                      {new Date(sale.saleDate).toLocaleString("en-IN", {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      })}
-                    </td>
-
-                    <td>
-                      {sale.items?.reduce(
-                        (total, item) => total + item.quantity,
-                        0
-                      )}
-                    </td>
-
-                    <td>
-                      <span className="sales-payment-badge">
-                        {sale.paymentMethod}
-                      </span>
-                    </td>
-
-                    <td>
-                      <strong>{formatCurrency(sale.totalAmount)}</strong>
-                    </td>
-                  </tr>
-                ))}
+                {filteredSales.map((sale) => {
+                  const status = sale.status || 'completed';
+                  return (
+                    <tr key={sale._id}>
+                      <td>
+                        <strong>
+                          {sale.invoiceNumber || sale._id.slice(-6)}
+                        </strong>
+                      </td>
+                      <td>{sale.customerName || 'Walk-in Customer'}</td>
+                      <td>
+                        {new Date(sale.saleDate).toLocaleString('en-IN', {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                        })}
+                      </td>
+                      <td>
+                        <span className="sales-payment-badge">
+                          {sale.paymentMethod}
+                        </span>
+                      </td>
+                      <td>
+                        <span
+                          className={`pill-badge ${
+                            status === 'completed' ? 'good' : 'danger'
+                          }`}
+                        >
+                          {status}
+                        </span>
+                      </td>
+                      <td>
+                        <strong>{formatCurrency(sale.totalAmount)}</strong>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: '6px' }}>
+                          <button
+                            className="catalog-secondary"
+                            style={{ padding: '5px 10px', fontSize: '11px' }}
+                            onClick={() => setSelectedSale(sale)}
+                          >
+                            <Eye size={13} /> View
+                          </button>
+                          {status === 'completed' && (
+                            <button
+                              className="catalog-secondary"
+                              style={{ padding: '5px 10px', fontSize: '11px' }}
+                              onClick={() => handleReturnSale(sale)}
+                            >
+                              <RotateCcw size={13} /> Return
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -1,12 +1,5 @@
-import ProductInventory from './components/ProductInventory';
-import { useState } from 'react';
-import { motion } from 'framer-motion'
-import StockIntelligence from './components/StockIntelligence';
-import SalesPOS from "./components/SalesPOS";
-import SalesHistory from "./components/SalesHistory";
-import BusinessDetective from "./components/BusinessDetective";
-import AIVoiceWorkspace from './components/AIVoiceWorkspace';
-
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { motion } from 'framer-motion';
 import {
   LayoutDashboard,
   ScanSearch,
@@ -26,11 +19,9 @@ import {
   ArrowDownRight,
   Sparkles,
   CircleHelp,
-  MoreHorizontal,
   TrendingUp,
   AlertTriangle,
   Clock3,
-  CheckCircle2,
   Command,
   Leaf,
   Plus,
@@ -38,7 +29,14 @@ import {
   Boxes,
   CalendarDays,
   Activity,
-} from 'lucide-react'
+  Menu,
+  X,
+  RefreshCw,
+  Undo2,
+  LogOut,
+  ShieldCheck,
+  Check,
+} from 'lucide-react';
 import {
   AreaChart,
   Area,
@@ -47,140 +45,281 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-} from 'recharts'
-import './App.css'
+} from 'recharts';
 
-const navigation = [
-  { label: 'Overview', icon: LayoutDashboard },
-  { label: 'Business Detective', icon: ScanSearch, badge: '3' },
-  { label: 'AI Voice Workspace', icon: Mic },
-  { label: 'Inventory Intelligence', icon: Package },
-  { label: 'Sales & POS', icon: ShoppingCart },
-  { label: 'Suppliers & Procurement', icon: Truck },
-  { label: 'Demand Radar', icon: ChartNoAxesCombined },
-  { label: 'What-If Simulator', icon: GitCompare },
-  { label: 'Khata & Finance', icon: Wallet },
-  { label: 'Branch Operations', icon: Building2 },
-]
+import ProductInventory from './components/ProductInventory';
+import StockIntelligence from './components/StockIntelligence';
+import SalesPOS from './components/SalesPOS';
+import SalesHistory from './components/SalesHistory';
+import BusinessDetective from './components/BusinessDetective';
+import AIVoiceWorkspace from './components/AIVoiceWorkspace';
+import SuppliersProcurement from './components/SuppliersProcurement';
+import DashboardOverview from './components/DashboardOverview';
+import DemandRadarModule from './components/DemandRadarModule';
+import WhatIfSimulatorModule from './components/WhatIfSimulatorModule';
+import KhataFinanceModule from './components/KhataFinanceModule';
+import StoreSettingsModule from './components/StoreSettingsModule';
+import BranchOperationsModule from './components/BranchOperationsModule';
+import {
+  ensureBusinessInitialized,
+  getDashboardAnalytics,
+  askBusinessCopilot,
+  undoInventoryTransaction,
+} from './services/api';
+import Login from './Login';
+import Register from './Register';
+import LandingPage from './components/LandingPage';
+import GlobalVoiceAssistant from './components/GlobalVoiceAssistant';
+import WebsiteTour from './components/WebsiteTour';
+import { useAuth } from './context/AuthContext';
+import { useLanguage } from './context/LanguageContext';
+import './App.css';
 
-const salesData = [
-  { day: 'Mon', sales: 12400 },
-  { day: 'Tue', sales: 15800 },
-  { day: 'Wed', sales: 13200 },
-  { day: 'Thu', sales: 18400 },
-  { day: 'Fri', sales: 16900 },
-  { day: 'Sat', sales: 22400 },
-  { day: 'Sun', sales: 19800 },
-]
+export const ROUTE_ALIASES = {
+  Home: 'Overview',
+  Overview: 'Overview',
+  'Speak to StockSaathi': 'AI Voice Workspace',
+  'AI Voice Workspace': 'AI Voice Workspace',
+  'My Stock': 'Inventory Intelligence',
+  'Inventory Intelligence': 'Inventory Intelligence',
+  Billing: 'Sales & POS',
+  'Sales & POS': 'Sales & POS',
+  'Suppliers & Orders': 'Suppliers & Procurement',
+  'Suppliers & Procurement': 'Suppliers & Procurement',
+  'Money & Khata': 'Khata & Finance',
+  'Khata & Finance': 'Khata & Finance',
+  'My Shops': 'Branch Operations',
+  'Branch Operations': 'Branch Operations',
+  'Business Check': 'Business Detective',
+  'Business Detective': 'Business Detective',
+  'Sales Trends': 'Demand Radar',
+  'Demand Radar': 'Demand Radar',
+  'Business Planner': 'What-If Simulator',
+  'What-If Simulator': 'What-If Simulator',
+  Settings: 'Settings',
+};
 
-const activities = [
+const navigationSections = [
   {
-    title: 'Stock received',
-    detail: 'Basmati Rice · 20 bags',
-    time: '10:42 AM',
-    icon: Boxes,
-    color: 'green',
+    titleKey: 'nav.main',
+    defaultTitle: 'MAIN',
+    items: [
+      { key: 'Overview', labelKey: 'nav.home', defaultLabel: 'Home', icon: LayoutDashboard, tour: 'nav-home' },
+      { key: 'AI Voice Workspace', labelKey: 'nav.speak', defaultLabel: 'Speak to StockSaathi', icon: Mic, tour: 'nav-voice' },
+      { key: 'Inventory Intelligence', labelKey: 'nav.stock', defaultLabel: 'My Stock', icon: Package, tour: 'nav-stock' },
+      { key: 'Sales & POS', labelKey: 'nav.billing', defaultLabel: 'Billing', icon: ShoppingCart, tour: 'nav-billing' },
+    ],
   },
   {
-    title: 'Sales transaction',
-    detail: 'Retail counter · ₹4,850',
-    time: '10:18 AM',
-    icon: ShoppingCart,
-    color: 'gold',
+    titleKey: 'nav.manage',
+    defaultTitle: 'MANAGE',
+    items: [
+      { key: 'Suppliers & Procurement', labelKey: 'nav.suppliers', defaultLabel: 'Suppliers & Orders', icon: Truck, tour: 'nav-suppliers', badgeKey: 'pos' },
+      { key: 'Khata & Finance', labelKey: 'nav.moneyKhata', defaultLabel: 'Money & Khata', icon: Wallet, tour: 'nav-khata' },
+      { key: 'Branch Operations', labelKey: 'nav.myShops', defaultLabel: 'My Shops', icon: Building2, tour: 'nav-shops' },
+    ],
   },
   {
-    title: 'AI insight generated',
-    detail: '3 products need attention',
-    time: '09:56 AM',
-    icon: Sparkles,
-    color: 'purple',
+    titleKey: 'nav.insights',
+    defaultTitle: 'INSIGHTS',
+    items: [
+      { key: 'Business Detective', labelKey: 'nav.businessCheck', defaultLabel: 'Business Check', icon: ScanSearch, tour: 'nav-check', badgeKey: 'alerts' },
+      { key: 'Demand Radar', labelKey: 'nav.trends', defaultLabel: 'Sales Trends', icon: ChartNoAxesCombined, tour: 'nav-trends' },
+      { key: 'What-If Simulator', labelKey: 'nav.planner', defaultLabel: 'Business Planner', icon: GitCompare, tour: 'nav-planner' },
+    ],
   },
-  {
-    title: 'Supplier payment',
-    detail: 'Srinivas Traders · ₹12,000',
-    time: '09:30 AM',
-    icon: Wallet,
-    color: 'blue',
-  },
-]
+];
 
-const inventoryHealth = [
-  { label: 'Healthy stock', count: 248, percent: 72, color: '#426B52' },
-  { label: 'Low stock', count: 42, percent: 18, color: '#C6A76A' },
-  { label: 'Out of stock', count: 12, percent: 10, color: '#C77A69' },
-]
+function getGreeting() {
+  const hr = new Date().getHours();
+  if (hr < 12) return 'Good morning';
+  if (hr < 17) return 'Good afternoon';
+  return 'Good evening';
+}
 
-function Sidebar({ activePage, setActivePage }) {
+function getInitials(name = 'BO') {
+  return String(name)
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w.charAt(0).toUpperCase())
+    .join('') || 'SS';
+}
+
+function Sidebar({
+  activePage,
+  setActivePage,
+  business,
+  analytics,
+  mobileOpen,
+  setMobileOpen,
+  onLogout,
+  onStartTour,
+}) {
+  const { t } = useLanguage();
+  const currentKey = ROUTE_ALIASES[activePage] || activePage;
+
+  const handleSelect = (key) => {
+    setActivePage(key);
+    setMobileOpen(false);
+  };
+
   return (
-    <aside className="sidebar">
-      <div className="brand">
-        <div className="brand-mark">
-          <Leaf size={22} strokeWidth={2.2} />
-        </div>
-        <div>
-          <div className="brand-name">StockSaathi</div>
-          <div className="brand-subtitle">BUSINESS INTELLIGENCE</div>
-        </div>
-      </div>
-
-      <div className="workspace-label">WORKSPACE</div>
-
-      <nav className="navigation">
-        {navigation.map((item) => {
-          const Icon = item.icon
-          const active = activePage === item.label
-
-          return (
-            <button
-              key={item.label}
-              className={`nav-item ${active ? 'active' : ''}`}
-              onClick={() => setActivePage(item.label)}
-            >
-              <Icon size={18} strokeWidth={active ? 2.1 : 1.8} />
-              <span>{item.label}</span>
-              {item.badge && <span className="nav-badge">{item.badge}</span>}
-            </button>
-          )
-        })}
-      </nav>
-
-      <div className="sidebar-bottom">
-        <div className="upgrade-card">
-          <div className="upgrade-icon">
-            <Sparkles size={17} />
+    <>
+      {mobileOpen && (
+        <div
+          className="mobile-nav-backdrop"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+      <aside className={`sidebar ${mobileOpen ? 'mobile-open' : ''}`}>
+        <div className="brand" data-tour="brand-logo">
+          <div className="brand-mark">
+            <Leaf size={22} strokeWidth={2.2} />
           </div>
-          <div className="upgrade-title">Intelligence, elevated.</div>
-          <p>Your business insights are ready for you.</p>
-          <button className="upgrade-button" onClick={() => setActivePage('Business Detective')}>
-            Explore insights <ArrowRight size={14} />
+          <div>
+            <div className="brand-name">StockSaathi</div>
+            <div className="brand-subtitle">BUSINESS INTELLIGENCE</div>
+          </div>
+          <button
+            className="mobile-close-btn"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Close navigation"
+          >
+            <X size={18} />
           </button>
         </div>
 
-        <button className="nav-item settings-item" onClick={() => setActivePage('Settings')}>
-          <Settings size={18} />
-          <span>Settings</span>
-        </button>
+        <nav className="navigation">
+          {navigationSections.map((sec) => (
+            <div key={sec.titleKey} className="nav-section-group" style={{ marginBottom: '14px' }}>
+              <div
+                className="workspace-label"
+                style={{ padding: '4px 12px', fontSize: '11px', letterSpacing: '0.08em', color: '#97A299' }}
+              >
+                {t(sec.titleKey) || sec.defaultTitle}
+              </div>
+              {sec.items.map((item) => {
+                const Icon = item.icon;
+                const active = currentKey === item.key;
+                let badgeVal = null;
+                if (item.badgeKey === 'alerts' && analytics?.totalAlertsCount > 0) {
+                  badgeVal = analytics.totalAlertsCount;
+                }
+                if (
+                  item.badgeKey === 'pos' &&
+                  analytics?.pendingPurchaseOrdersCount > 0
+                ) {
+                  badgeVal = analytics.pendingPurchaseOrdersCount;
+                }
 
-        <div className="profile">
-          <div className="avatar">RK</div>
-          <div className="profile-info">
-            <div className="profile-name">Business Owner</div>
-            <div className="profile-role">Administrator</div>
+                return (
+                  <button
+                    key={item.key}
+                    data-tour={item.tour}
+                    className={`nav-item ${active ? 'active' : ''}`}
+                    onClick={() => handleSelect(item.key)}
+                  >
+                    <Icon size={18} strokeWidth={active ? 2.1 : 1.8} />
+                    <span>{t(item.labelKey) || item.defaultLabel}</span>
+                    {badgeVal !== null && (
+                      <span className="nav-badge">{badgeVal}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+
+        <div className="sidebar-bottom">
+          <div className="upgrade-card" style={{ padding: '14px', borderRadius: '12px' }}>
+            <div className="upgrade-icon" style={{ width: '28px', height: '28px' }}>
+              <Mic size={15} />
+            </div>
+            <div className="upgrade-title" style={{ fontSize: '13px' }}>Voice-first Kirana</div>
+            <p style={{ fontSize: '11px', margin: '4px 0 8px' }}>Speak in English, Hindi, or Telugu to run stock & billing.</p>
+            <button
+              className="upgrade-button"
+              style={{ padding: '6px 10px', fontSize: '11.5px' }}
+              onClick={() => handleSelect('AI Voice Workspace')}
+            >
+              Open Voice AI <ArrowRight size={12} />
+            </button>
           </div>
-          <ChevronDown size={16} className="profile-chevron" />
+
+          {onStartTour && (
+            <button
+              className="nav-item tour-item"
+              onClick={() => {
+                setMobileOpen(false);
+                onStartTour();
+              }}
+              style={{
+                marginTop: '6px',
+                border: '1px dashed rgba(198, 167, 106, 0.45)',
+                color: '#8A6D3B',
+                background: 'rgba(198, 167, 106, 0.08)',
+              }}
+            >
+              <Sparkles size={16} />
+              <span>{t('nav.exploreTour') || 'Explore Tour'}</span>
+            </button>
+          )}
+
+          <button
+            className={`nav-item settings-item ${
+              currentKey === 'Settings' ? 'active' : ''
+            }`}
+            onClick={() => handleSelect('Settings')}
+          >
+            <Settings size={18} />
+            <span>{t('nav.settings') || 'Settings'}</span>
+          </button>
+
+          <button
+            className="profile profile-btn"
+            onClick={() => handleSelect('Settings')}
+            title="Store Profile & Settings"
+          >
+            <div className="avatar">{getInitials(business?.ownerName)}</div>
+            <div className="profile-info">
+              <div className="profile-name">
+                {business?.ownerName || 'Store Owner'}
+              </div>
+              <div className="profile-role">
+                {business?.businessName || 'StockSaathi Store'}
+              </div>
+            </div>
+            <ChevronDown size={16} className="profile-chevron" />
+          </button>
+
+          {onLogout && (
+            <button
+              className="nav-item"
+              style={{ marginTop: '6px', color: '#E29587' }}
+              onClick={onLogout}
+              title="Sign Out / Switch Account"
+            >
+              <LogOut size={16} />
+              <span>{t('nav.signOut') || 'Sign Out'}</span>
+            </button>
+          )}
         </div>
-      </div>
-    </aside>
-  )
+      </aside>
+    </>
+  );
 }
 
-function MetricCard({ title, value, change, positive, icon: Icon, note, delay }) {
+function MetricCard({ title, value, subtitle, positive, icon: Icon, note, delay, onClick }) {
   return (
     <motion.div
       className="metric-card"
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, delay }}
+      transition={{ duration: 0.35, delay }}
+      onClick={onClick}
+      style={onClick ? { cursor: 'pointer' } : undefined}
     >
       <div className="metric-top">
         <div className="metric-label">{title}</div>
@@ -194,653 +333,625 @@ function MetricCard({ title, value, change, positive, icon: Icon, note, delay })
       <div className="metric-bottom">
         <span className={`metric-change ${positive ? 'positive' : 'negative'}`}>
           {positive ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
-          {change}
+          {subtitle}
         </span>
         <span className="metric-note">{note}</span>
       </div>
     </motion.div>
-  )
+  );
 }
 
+function Dashboard({
+  command,
+  setCommand,
+  activePage,
+  setActivePage,
+  business,
+  onBusinessUpdated,
+  dashboardData,
+  dashLoading,
+  period,
+  setPeriod,
+  refreshDashboard,
+  setMobileOpen,
+  onStartTour,
+}) {
+  const { lang, setLang, t, supportedLanguages } = useLanguage();
+  const resolvedPage = ROUTE_ALIASES[activePage] || activePage;
 
-function Dashboard({ command, setCommand, activePage }) {
-  const [period, setPeriod] = useState('This week')
-  const [copilotAnswer, setCopilotAnswer] = useState('')
-  const [copilotLoading, setCopilotLoading] = useState(false)
-  const [copilotError, setCopilotError] = useState('')
+  const [copilotAnswer, setCopilotAnswer] = useState('');
+  const [copilotLoading, setCopilotLoading] = useState(false);
+  const [copilotError, setCopilotError] = useState('');
+
+  const [showHelpModal, setShowHelpModal] = useState(false);
+  const [showNotifMenu, setShowNotifMenu] = useState(false);
+  const [showQuickMenu, setShowQuickMenu] = useState(false);
+  const [undoBanner, setUndoBanner] = useState('');
+
+  const commandInputRef = useRef(null);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setActivePage('Overview');
+        setTimeout(() => commandInputRef.current?.focus(), 50);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [setActivePage]);
 
   const sendCommand = async (query = command) => {
-    if (!query.trim()) return
-
-    setCopilotAnswer('')
-    setCopilotError('')
-    setCopilotLoading(true)
-
+    if (!query.trim()) return;
+    setCopilotAnswer('');
+    setCopilotError('');
+    setCopilotLoading(true);
     try {
-      const businessId = localStorage.getItem('businessId')
-
-      if (!businessId) {
-        throw new Error('Business ID not found. Please log in again.')
-      }
-
-      const response = await fetch(
-        'http://localhost:5000/api/copilot/chat',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-business-id': businessId,
-          },
-          body: JSON.stringify({
-            message: query,
-          }),
-        }
-      )
-
-      const data = await response.json()
-
-      if (!response.ok || !data.success) {
-        throw new Error(
-          data.message || 'Failed to get a response from the AI.'
-        )
-      }
-
-      setCopilotAnswer(data.answer || 'No response received.')
+      const data = await askBusinessCopilot(query);
+      setCopilotAnswer(data.answer || 'No response received.');
     } catch (error) {
-      setCopilotError(error.message || 'Unable to connect to the AI.')
+      setCopilotError(error.message || 'Unable to connect to the AI.');
     } finally {
-      setCopilotLoading(false)
+      setCopilotLoading(false);
     }
-  }
+  };
 
+  const handleQuickUndo = async () => {
+    setShowQuickMenu(false);
+    try {
+      const res = await undoInventoryTransaction(null, 'Quick action undo');
+      setUndoBanner(res.message);
+      setTimeout(() => setUndoBanner(''), 5000);
+    } catch (err) {
+      setUndoBanner(err.message);
+      setTimeout(() => setUndoBanner(''), 5000);
+    }
+  };
+
+  const analytics = dashboardData?.analytics || {
+    totalProducts: 0,
+    totalStockQuantity: 0,
+    totalInventoryCostValue: 0,
+    totalInventorySalesValue: 0,
+    healthyStockCount: 0,
+    lowStockCount: 0,
+    outOfStockCount: 0,
+    expiredCount: 0,
+    expiringCount: 0,
+    totalAlertsCount: 0,
+    todaySalesCount: 0,
+    todayRevenue: 0,
+    todayProfit: 0,
+    todayProfitHasCostData: false,
+    monthRevenue: 0,
+    totalRevenue: 0,
+    totalTransactions: 0,
+    pendingPurchaseOrdersCount: 0,
+    periodRevenueTotal: 0,
+  };
+
+  const totalProductsSafe = Math.max(analytics.totalProducts, 1);
+  const inventoryHealth = [
+    {
+      label: 'Healthy stock',
+      count: analytics.healthyStockCount,
+      percent: Math.round((analytics.healthyStockCount / totalProductsSafe) * 100),
+      color: '#426B52',
+    },
+    {
+      label: 'Low stock',
+      count: analytics.lowStockCount,
+      percent: Math.round((analytics.lowStockCount / totalProductsSafe) * 100),
+      color: '#C6A76A',
+    },
+    {
+      label: 'Out of stock',
+      count: analytics.outOfStockCount,
+      percent: Math.round((analytics.outOfStockCount / totalProductsSafe) * 100),
+      color: '#C77A69',
+    },
+  ];
+
+  // Merge real recent sales + real inventory transactions for Recent Activity
+  const recentActivities = [
+    ...(dashboardData?.recentSales || []).map((s) => ({
+      id: `sale-${s._id}`,
+      title: `Sale · ${s.invoiceNumber || 'POS Bill'}`,
+      detail: `${s.customerName || 'Walk-in'} · ₹${Number(
+        s.totalAmount || 0
+      ).toLocaleString('en-IN')} (${s.paymentMethod})`,
+      time: new Date(s.saleDate).toLocaleTimeString('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      ts: new Date(s.saleDate).getTime(),
+      icon: ShoppingCart,
+      color: 'gold',
+    })),
+    ...(dashboardData?.recentInventoryChanges || []).map((tx) => ({
+      id: `tx-${tx._id}`,
+      title: `${tx.operationType.replace('_', ' ')} · ${tx.productName}`,
+      detail: `${tx.quantityChange >= 0 ? '+' : ''}${tx.quantityChange} ${
+        tx.unit
+      } (Now ${tx.updatedStock} ${tx.unit})`,
+      time: new Date(tx.createdAt).toLocaleTimeString('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      ts: new Date(tx.createdAt).getTime(),
+      icon: Boxes,
+      color: tx.quantityChange >= 0 ? 'green' : 'purple',
+    })),
+  ]
+    .sort((a, b) => b.ts - a.ts)
+    .slice(0, 6);
+
+  const topInsight = dashboardData?.topInsight;
+  const revenueSeries = dashboardData?.revenueSeries || [];
+  const todayLabel = new Date().toLocaleDateString('en-IN', {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
 
   return (
     <main className="main-content">
       <header className="topbar">
-        <div className="breadcrumb">
-          <span>Workspace</span>
-          <span className="breadcrumb-separator">/</span>
-          <strong>{activePage}</strong>
+        <div className="topbar-left">
+          <button
+            className="mobile-menu-btn"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Open navigation"
+          >
+            <Menu size={20} />
+          </button>
+          <div className="breadcrumb">
+            <span>{business?.businessName || 'Workspace'}</span>
+            <span className="breadcrumb-separator">/</span>
+            <strong>{activePage}</strong>
+          </div>
         </div>
 
         <div className="topbar-actions">
-          <button className="help-button">
+          {/* Global Co-Pilot Shortcut Pill */}
+          <button
+            type="button"
+            className="copilot-pill-btn"
+            onClick={() => setActivePage('AI Voice Workspace')}
+            title="Open AI Co-Pilot (Ctrl+K)"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '6px 12px',
+              borderRadius: '20px',
+              background: 'linear-gradient(135deg, rgba(23, 61, 48, 0.08), rgba(198, 167, 106, 0.15))',
+              border: '1px solid rgba(198, 167, 106, 0.4)',
+              color: 'var(--ss-forest-800)',
+              fontSize: '12px',
+              fontWeight: 650,
+              cursor: 'pointer',
+              marginRight: '6px',
+            }}
+          >
+            <Sparkles size={14} color="#C6A76A" />
+            <span>AI Co-Pilot</span>
+            <kbd style={{ fontSize: '10px', padding: '1px 5px', borderRadius: '4px', background: 'rgba(0,0,0,0.06)', marginLeft: '2px' }}>Ctrl K</kbd>
+          </button>
+
+          {/* Multilingual Selector Pill */}
+          <div
+            className="language-selector-pill"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              background: '#F0ECE1',
+              borderRadius: '20px',
+              padding: '2px 4px',
+              border: '1px solid #DFD9CC',
+              marginRight: '6px',
+            }}
+          >
+            {supportedLanguages.map((l) => (
+              <button
+                key={l.code}
+                onClick={() => setLang(l.code)}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: '16px',
+                  fontSize: '12px',
+                  fontWeight: 650,
+                  border: 'none',
+                  cursor: 'pointer',
+                  background: lang === l.code ? '#173D30' : 'transparent',
+                  color: lang === l.code ? '#FFFFFF' : '#4E5A4F',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                {l.native}
+              </button>
+            ))}
+          </div>
+
+          {/* Guided Tour Replay Button */}
+          {onStartTour && (
+            <button
+              className="help-button tour-pill-btn"
+              onClick={onStartTour}
+              title={t('nav.exploreTour') || 'Explore Website Tour'}
+              style={{
+                background: '#FAF8F2',
+                border: '1px solid #C6A76A',
+                color: '#173D30',
+                fontWeight: 600,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+              }}
+            >
+              <Sparkles size={15} color="#C6A76A" />
+              <span>{t('nav.exploreTour') || 'Explore Tour'}</span>
+            </button>
+          )}
+
+          <button
+            className="help-button"
+            onClick={() => setShowHelpModal(true)}
+          >
             <CircleHelp size={17} />
-            <span>Help center</span>
+            <span>{t('common.help') || 'Help'}</span>
           </button>
-          <button className="notification-button">
-            <Bell size={18} />
-            <span className="notification-dot" />
+
+          <div style={{ position: 'relative' }}>
+            <button
+              className="notification-button"
+              onClick={() => setShowNotifMenu((prev) => !prev)}
+              aria-label="Store alerts"
+            >
+              <Bell size={18} />
+              {analytics.totalAlertsCount > 0 && (
+                <span className="notification-dot" />
+              )}
+            </button>
+
+            {showNotifMenu && (
+              <div className="topbar-popover">
+                <div className="popover-head">
+                  <strong>Store Alerts ({analytics.totalAlertsCount})</strong>
+                  <button onClick={() => setShowNotifMenu(false)}>
+                    <X size={14} />
+                  </button>
+                </div>
+                {analytics.totalAlertsCount === 0 ? (
+                  <p className="popover-empty">All stock & expiry metrics look healthy.</p>
+                ) : (
+                  <div className="popover-list">
+                    {(dashboardData?.lowStockProducts || []).map((p) => (
+                      <button
+                        key={p._id}
+                        className="popover-item"
+                        onClick={() => {
+                          setShowNotifMenu(false);
+                          setActivePage('Inventory Intelligence');
+                        }}
+                      >
+                        <AlertTriangle size={14} color="#c77a69" />
+                        <span>
+                          <strong>{p.name}</strong>: {p.currentStock} {p.unit}{' '}
+                          (Min {p.minimumStock})
+                        </span>
+                      </button>
+                    ))}
+                    {(dashboardData?.expiringProducts || []).map((p) => (
+                      <button
+                        key={`exp-${p._id}`}
+                        className="popover-item"
+                        onClick={() => {
+                          setShowNotifMenu(false);
+                          setActivePage('Demand Radar');
+                        }}
+                      >
+                        <Clock3 size={14} color="#c6a76a" />
+                        <span>
+                          <strong>{p.name}</strong> expires{' '}
+                          {new Date(p.expiryDate).toLocaleDateString('en-IN')}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <button
+            className="topbar-avatar"
+            onClick={() => setActivePage('Settings')}
+            title="Store Settings"
+          >
+            {getInitials(business?.ownerName)}
           </button>
-          <div className="topbar-avatar">RK</div>
         </div>
       </header>
 
-      <div className="dashboard-content">
-        {activePage === 'Overview' ? (
-          <>
-        <section className="welcome-section">
-          <div>
-            <div className="welcome-eyebrow">
-              <span className="status-dot" />
-              YOUR BUSINESS AT A GLANCE
-            </div>
-            <h1>Good evening, <span>Business Owner.</span></h1>
-            <p className="welcome-description">
-              Here's what's happening with your business today.
-            </p>
-          </div>
-
-          <div className="welcome-actions">
-            <button className="date-button">
-              <CalendarDays size={16} />
-              November 7, 2026
-              <ChevronDown size={15} />
-            </button>
-            <button className="add-button">
-              <Plus size={17} />
-              Quick action
-            </button>
-          </div>
-        </section>
-
-        <section className="command-section">
-          <div className="command-glow" />
-          <div className="command-content">
-            <div className="command-heading">
-              <div className="command-sparkle">
-                <Sparkles size={18} />
-              </div>
-              <div>
-                <div className="command-title">Your business co-pilot</div>
-                <div className="command-subtitle">
-                  Ask anything about your business. In your language.
-                </div>
-              </div>
-            </div>
-
-            <div className="command-input-wrapper">
-              <Search size={18} className="command-search-icon" />
-              <input
-  value={command}
-  onChange={(e) => {
-    setCommand(e.target.value)
-    setCopilotAnswer('')
-    setCopilotError('')
-  }}
-  onKeyDown={(e) => {
-    if (e.key === 'Enter' && !copilotLoading && command.trim()) {
-      sendCommand()
-    }
-  }}
-  placeholder="Ask: Why is my profit decreasing?..."
-/>
-              <div className="command-shortcut">
-                <Command size={12} /> K
-              </div>
+      {/* Help Center Modal */}
+      {showHelpModal && (
+        <div className="modal-backdrop">
+          <div className="modal-card">
+            <div className="modal-header">
+              <h3>StockSaathi AI — Quick Guide</h3>
               <button
-                className="voice-button"
-                title="Voice workspace"
+                className="catalog-icon-button"
+                onClick={() => setShowHelpModal(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div style={{ fontSize: '13px', lineHeight: 1.6, color: '#454c46' }}>
+              <p>
+                <strong>Voice Commands (English / Hindi / Telugu):</strong>
+              </p>
+              <ul>
+                <li>"Add 5 kg of Ashirvaad atta"</li>
+                <li>"We sold 2 packets of Parle-G biscuits"</li>
+                <li>"Create a bill for 2 kg rice and 1 litre oil"</li>
+                <li>"Remove 5 kg of atta from inventory"</li>
+                <li>"Set the stock of atta to 20 kg"</li>
+                <li>"Create a purchase order for 20 kg of sugar"</li>
+                <li>"Undo my last stock update"</li>
+              </ul>
+              <p style={{ marginTop: '10px' }}>
+                <strong>Shortcuts:</strong> Press <code>Ctrl + K</code> (or{' '}
+                <code>Cmd + K</code>) anytime to jump to the Business Co-Pilot.
+              </p>
+            </div>
+            <div className="catalog-form-actions">
+              <button
+                className="catalog-primary"
                 onClick={() => {
-                  setCommand('Open AI Voice Workspace')
-                  setShowCommandResult(true)
+                  setShowHelpModal(false);
+                  setActivePage('AI Voice Workspace');
                 }}
               >
-                <Mic size={18} />
-              </button>
-              
-<button
-  className="command-submit"
-  onClick={() => sendCommand()}
-  disabled={copilotLoading || !command.trim()}
->
-  {copilotLoading ? (
-    <span>...</span>
-  ) : (
-    <ArrowRight size={18} />
-  )}
-</button>
-
-            </div>
-
-            
-{copilotLoading && (
-  <div className="command-result">
-    <Sparkles size={15} />
-    <span>Analyzing your business data...</span>
-  </div>
-)}
-
-{copilotAnswer && (
-  <div className="command-result">
-    <Sparkles size={15} />
-    <span style={{ whiteSpace: 'pre-line' }}>
-      {copilotAnswer}
-    </span>
-  </div>
-)}
-
-{copilotError && (
-  <div className="command-result">
-    <AlertTriangle size={15} />
-    <span>{copilotError}</span>
-  </div>
-)}
-
-
-            <div className="command-suggestions">
-              <span>Try asking</span>
-              {[
-                'What needs attention?',
-                'Predict stockouts',
-                'Analyze my profit',
-              ].map((suggestion) => (
-                <button
-                  key={suggestion}
-                  onClick={() => {
-  setCommand(suggestion);
-  setCopilotAnswer("");
-  setCopilotError("");
-  sendCommand(suggestion);
-}}
-                >
-                  {suggestion}
-                </button>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="metrics-grid">
-          <MetricCard
-            title="Total Revenue"
-            value="₹2,84,650"
-            change="+12.8%"
-            positive
-            icon={TrendingUp}
-            note="vs. last week"
-            delay={0.05}
-          />
-          <MetricCard
-            title="Estimated Gross Profit"
-            value="₹48,290"
-            change="+8.2%"
-            positive
-            icon={ChartNoAxesCombined}
-            note="vs. last week"
-            delay={0.1}
-          />
-          <MetricCard
-            title="Inventory Value"
-            value="₹8,42,000"
-            change="−2.4%"
-            positive={false}
-            icon={Package}
-            note="vs. last week"
-            delay={0.15}
-          />
-          <MetricCard
-            title="Total Transactions"
-            value="1,248"
-            change="+16.5%"
-            positive
-            icon={Activity}
-            note="vs. last week"
-            delay={0.2}
-          />
-        </section>
-
-        <section className="dashboard-grid">
-          <motion.div
-            className="panel sales-panel"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.25 }}
-          >
-            <div className="panel-header">
-              <div>
-                <div className="panel-title">Revenue overview</div>
-                <div className="panel-description">Track your business performance</div>
-              </div>
-              <select
-                className="period-select"
-                value={period}
-                onChange={(e) => setPeriod(e.target.value)}
-              >
-                <option>This week</option>
-                <option>This month</option>
-                <option>This year</option>
-              </select>
-            </div>
-
-            <div className="chart-summary">
-              <div className="chart-total">₹1,23,400</div>
-              <div className="chart-growth">
-                <ArrowUpRight size={14} /> 12.8%
-              </div>
-              <span className="chart-summary-note">compared to previous period</span>
-            </div>
-
-            <div className="chart-container">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={salesData} margin={{ top: 10, right: 8, left: -20, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="revenueGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#426B52" stopOpacity={0.22} />
-                      <stop offset="95%" stopColor="#426B52" stopOpacity={0.01} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid stroke="#EAE7DF" strokeDasharray="3 3" vertical={false} />
-                  <XAxis
-                    dataKey="day"
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: '#98988F', fontSize: 12 }}
-                    dy={10}
-                  />
-                  <YAxis
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: '#98988F', fontSize: 11 }}
-                    tickFormatter={(value) => `₹${value / 1000}k`}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      background: '#FFFFFF',
-                      border: '1px solid #EAE7DF',
-                      borderRadius: '12px',
-                      boxShadow: '0 8px 24px rgba(30,40,30,0.08)',
-                    }}
-                    formatter={(value) => [`₹${value.toLocaleString('en-IN')}`, 'Revenue']}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="sales"
-                    stroke="#426B52"
-                    strokeWidth={2.5}
-                    fill="url(#revenueGradient)"
-                    activeDot={{ r: 5, fill: '#426B52', stroke: '#FFFFFF', strokeWidth: 2 }}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </motion.div>
-
-          <motion.div
-            className="panel detective-panel"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3 }}
-          >
-            <div className="panel-header">
-              <div className="detective-heading">
-                <div className="detective-icon">
-                  <ScanSearch size={18} />
-                </div>
-                <div>
-                  <div className="panel-title">Business Detective</div>
-                  <div className="panel-description">Your AI has found something</div>
-                </div>
-              </div>
-              <button className="icon-button"><MoreHorizontal size={19} /></button>
-            </div>
-
-            <div className="insight-card">
-              <div className="insight-top">
-                <div className="insight-tag">
-                  <AlertTriangle size={12} /> MARGIN ALERT
-                </div>
-                <span className="insight-priority">High priority</span>
-              </div>
-
-              <h3>Profit margins need attention</h3>
-              <p>
-                3 products have experienced a margin decline. Supplier costs
-                and recent discounts may be contributing.
-              </p>
-
-              <div className="insight-impact">
-                <div>
-                  <span className="impact-label">Estimated impact</span>
-                  <strong>₹2,400</strong>
-                </div>
-                <div className="impact-trend">
-                  <ArrowDownRight size={16} /> 11%
-                </div>
-              </div>
-
-              <button className="insight-action">
-                Investigate insight <ArrowRight size={15} />
+                Try Voice Workspace
               </button>
             </div>
-
-            <div className="detective-footer">
-              <Sparkles size={14} />
-              <span>3 more insights available</span>
-              <button>View all</button>
-            </div>
-          </motion.div>
-        </section>
-
-        <section className="dashboard-grid lower-grid">
-          <motion.div
-            className="panel inventory-panel"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.35 }}
-          >
-            <div className="panel-header">
-              <div>
-                <div className="panel-title">Inventory health</div>
-                <div className="panel-description">Current stock availability</div>
-              </div>
-              <button className="text-action">View inventory <ArrowRight size={14} /></button>
-            </div>
-
-            <div className="inventory-total">
-              <strong>302</strong>
-              <span>total products</span>
-            </div>
-
-            <div className="inventory-bar">
-              {inventoryHealth.map((item) => (
-                <div
-                  key={item.label}
-                  style={{ width: `${item.percent}%`, background: item.color }}
-                  title={item.label}
-                />
-              ))}
-            </div>
-
-            <div className="inventory-legend">
-              {inventoryHealth.map((item) => (
-                <div className="legend-row" key={item.label}>
-                  <span className="legend-left">
-                    <span className="legend-dot" style={{ background: item.color }} />
-                    {item.label}
-                  </span>
-                  <strong>{item.count}</strong>
-                </div>
-              ))}
-            </div>
-          </motion.div>
-
-          <motion.div
-            className="panel activity-panel"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.4 }}
-          >
-            <div className="panel-header">
-              <div>
-                <div className="panel-title">Recent activity</div>
-                <div className="panel-description">Latest business updates</div>
-              </div>
-              <button className="text-action">View all <ArrowRight size={14} /></button>
-            </div>
-
-            <div className="activity-list">
-              {activities.map((activity) => {
-                const Icon = activity.icon
-                return (
-                  <div className="activity-item" key={activity.title}>
-                    <div className={`activity-icon ${activity.color}`}>
-                      <Icon size={16} />
-                    </div>
-                    <div className="activity-info">
-                      <div className="activity-title">{activity.title}</div>
-                      <div className="activity-detail">{activity.detail}</div>
-                    </div>
-                    <div className="activity-time">
-                      <Clock3 size={12} />
-                      {activity.time}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </motion.div>
-        </section>
-
-        <footer className="dashboard-footer">
-          <div>
-            <Leaf size={14} />
-            <span>StockSaathi AI</span>
-            <span className="footer-divider">·</span>
-            <span>Intelligent business, beautifully simple.</span>
           </div>
-          <span>Preview dashboard · Demo data</span>
-        </footer>
-          </>
+        </div>
+      )}
+
+      <div className="dashboard-content">
+        {undoBanner && (
+          <div className="pos-message success" style={{ marginBottom: '16px' }}>
+            <span>{undoBanner}</span>
+          </div>
+        )}
+
+        {resolvedPage === 'Overview' ? (
+          <DashboardOverview
+            business={business}
+            dashboardData={dashboardData}
+            dashLoading={dashLoading}
+            period={period}
+            setPeriod={setPeriod}
+            onRefresh={refreshDashboard}
+            onNavigate={setActivePage}
+            onAskCopilot={(q) => sendCommand(q)}
+            onOpenVoice={() => setActivePage('AI Voice Workspace')}
+          />
         ) : (
           <div className="workspace-page">
-            {activePage === 'Business Detective' && <BusinessDetective />}
-            {activePage === 'Inventory Intelligence' && (
+            {resolvedPage === 'AI Voice Workspace' && (
+              <AIVoiceWorkspace onNavigate={setActivePage} />
+            )}
+            {resolvedPage === 'Business Detective' && (
+              <BusinessDetective onNavigate={setActivePage} />
+            )}
+            {resolvedPage === 'Inventory Intelligence' && (
               <>
                 <ProductInventory />
-                <StockIntelligence />
+                <StockIntelligence onNavigate={setActivePage} />
               </>
             )}
-            {activePage === 'Sales & POS' && (
+            {resolvedPage === 'Sales & POS' && (
               <>
                 <SalesPOS />
                 <SalesHistory />
               </>
             )}
-            {activePage === 'AI Voice Workspace' && (
-              <AIVoiceWorkspace />
+            {resolvedPage === 'Suppliers & Procurement' && (
+              <SuppliersProcurement />
             )}
-            {activePage === 'Suppliers & Procurement' && (
-              <FeaturePlaceholder title="Suppliers & Procurement" description="Prepare supplier orders and track stock procurement." items={['Supplier directory', 'Purchase orders', 'Order and delivery tracking']} />
+            {resolvedPage === 'Demand Radar' && (
+              <DemandRadarModule onNavigate={setActivePage} />
             )}
-            {activePage === 'Demand Radar' && (
-              <FeaturePlaceholder title="Demand Radar" description="Understand upcoming demand and identify products at risk of running out." items={['Demand forecasts', 'Stockout warnings', 'Suggested replenishment']} />
+            {resolvedPage === 'What-If Simulator' && <WhatIfSimulatorModule />}
+            {resolvedPage === 'Khata & Finance' && (
+              <KhataFinanceModule business={business} onNavigate={setActivePage} />
             )}
-            {activePage === 'What-If Simulator' && (
-              <FeaturePlaceholder title="What-If Simulator" description="Explore possible business decisions before applying them." items={['Price change scenarios', 'Stock quantity scenarios', 'Estimated profit impact']} />
-            )}
-            {activePage === 'Khata & Finance' && (
-              <FeaturePlaceholder title="Khata & Finance" description="Keep customer credit and business finances organized." items={['Customer credit ledger', 'Payments due', 'Expense tracking']} />
-            )}
-            {activePage === 'Branch Operations' && (
-              <FeaturePlaceholder title="Branch Operations" description="A central view for stores operating across multiple branches." items={['Branch-wise inventory', 'Stock transfers', 'Consolidated performance']} />
-            )}
-            {activePage === 'Settings' && (
-              <FeaturePlaceholder title="Settings" description="Configure your store profile and preferences." items={['Store details', 'User access', 'Notification preferences']} />
+            {resolvedPage === 'Branch Operations' && <BranchOperationsModule />}
+            {resolvedPage === 'Settings' && (
+              <StoreSettingsModule
+                business={business}
+                onBusinessUpdated={onBusinessUpdated}
+              />
             )}
           </div>
         )}
       </div>
     </main>
-  )
-}
-
-
-
-function FeaturePlaceholder({ title, description, items }) {
-  return (
-    <section className="feature-placeholder">
-      <div className="feature-placeholder-eyebrow">STOCKSAATHI WORKSPACE</div>
-      <h1>{title}</h1>
-      <p>{description}</p>
-      <div className="feature-placeholder-grid">
-        {items.map((item, index) => (
-          <div className="feature-placeholder-card" key={item}>
-            <span className="feature-placeholder-number">0{index + 1}</span>
-            <strong>{item}</strong>
-            <span className="feature-placeholder-status">Planned workspace module</span>
-          </div>
-        ))}
-      </div>
-    </section>
   );
 }
 
-
-
-
-
-function LandingPage({ onGetStarted }) {
-  return (
-    <div className="ss-landing">
-      <nav className="ss-nav">
-        <div className="ss-logo">
-          <div className="ss-logo-mark">
-            <Leaf size={22} />
-          </div>
-          <span>StockSaathi<span className="ss-logo-ai">.ai</span></span>
-        </div>
-
-        <button className="ss-nav-cta" onClick={onGetStarted}>
-          Get Started <ArrowRight size={16} />
-        </button>
-      </nav>
-
-      <main className="ss-hero">
-        <div className="ss-hero-copy">
-          <div className="ss-eyebrow">
-            <span className="ss-eyebrow-dot" />
-            INTELLIGENCE FOR EVERY BUSINESS
-          </div>
-
-          <h1>
-            Business is complex.
-            <br />
-            <span>We make it</span>
-            <br />
-            <span className="ss-serif">beautifully simple.</span>
-          </h1>
-
-          <p className="ss-hero-description">
-            Meet your intelligent business companion.
-            Understand your inventory, uncover opportunities,
-            and make every decision with confidence.
-          </p>
-
-          <div className="ss-hero-actions">
-            <button className="ss-primary-cta" onClick={onGetStarted}>
-              Get Started
-              <ArrowRight size={18} />
-            </button>
-
-            <span className="ss-caption">
-              Your business deserves a smarter way.
-            </span>
-          </div>
-        </div>
-
-        <div className="ss-visual">
-          <div className="ss-visual-orbit ss-orbit-one" />
-          <div className="ss-visual-orbit ss-orbit-two" />
-
-          <div className="ss-visual-glow" />
-
-          <div className="ss-floating-label ss-label-top">
-            <Sparkles size={15} />
-            <span>AI Intelligence</span>
-          </div>
-
-          <div className="ss-center-symbol">
-            <div className="ss-center-inner">
-              <Leaf size={48} strokeWidth={1.4} />
-            </div>
-          </div>
-
-          <div className="ss-floating-label ss-label-bottom">
-            <TrendingUp size={16} />
-            <span>Growth, guided.</span>
-          </div>
-
-          <div className="ss-visual-caption">
-            <span>01 — YOUR BUSINESS CO-PILOT</span>
-            <span>BUILT FOR WHAT'S NEXT</span>
-          </div>
-        </div>
-      </main>
-
-      <footer className="ss-footer">
-        <div className="ss-footer-brand">
-          <span className="ss-footer-dot" />
-          STOCKSAATHI AI
-        </div>
-
-        <p>Intelligent business. Beautifully simple.</p>
-
-        <span className="ss-footer-year">© 2026</span>
-      </footer>
-    </div>
-  );
-}
+// LandingPage is imported from ./components/LandingPage
 
 function App() {
+  const { currentUser, business: authBusiness, logout, startDemoSession } = useAuth();
+
+  const [view, setView] = useState('landing'); // 'landing' | 'login' | 'register' | 'workspace'
   const [activePage, setActivePage] = useState('Overview');
   const [command, setCommand] = useState('');
-  const [showLanding, setShowLanding] = useState(true);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [showTour, setShowTour] = useState(false);
 
-  if (showLanding) {
+  const [business, setBusiness] = useState(null);
+  const [initError, setInitError] = useState('');
+  const [dashboardData, setDashboardData] = useState(null);
+  const [dashLoading, setDashLoading] = useState(false);
+  const [period, setPeriod] = useState('This week');
+
+  const refreshDashboard = useCallback(async () => {
+    try {
+      setDashLoading(true);
+      const data = await getDashboardAnalytics(period);
+      setDashboardData(data);
+      if (data.business) {
+        setBusiness((prev) => ({ ...(prev || {}), ...data.business }));
+      }
+    } catch (err) {
+      console.error('Dashboard load error:', err);
+    } finally {
+      setDashLoading(false);
+    }
+  }, [period]);
+
+  // Sync authBusiness into local business state
+  useEffect(() => {
+    if (authBusiness) {
+      setBusiness(authBusiness);
+    }
+  }, [authBusiness]);
+
+  // When user logs in or is already authenticated, go to workspace
+  useEffect(() => {
+    if (currentUser && view !== 'workspace') {
+      setView('workspace');
+    }
+  }, [currentUser]);
+
+  // First-time signup auto-tour trigger & voice/button trigger listener
+  useEffect(() => {
+    if (currentUser && !localStorage.getItem('stocksaathi_tour_seen')) {
+      setShowTour(true);
+      localStorage.setItem('stocksaathi_tour_seen', 'true');
+    }
+
+    const handleOpenTourEvent = () => {
+      setShowTour(true);
+    };
+
+    window.addEventListener('stocksaathi-start-tour', handleOpenTourEvent);
+    return () => {
+      window.removeEventListener('stocksaathi-start-tour', handleOpenTourEvent);
+    };
+  }, [currentUser]);
+
+  useEffect(() => {
+    let mounted = true;
+    ensureBusinessInitialized()
+      .then((biz) => {
+        if (!mounted) return;
+        setBusiness(biz);
+        return refreshDashboard();
+      })
+      .catch((err) => {
+        if (mounted) {
+          setInitError(err.message || 'Unable to connect to StockSaathi backend.');
+        }
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, [refreshDashboard]);
+
+  useEffect(() => {
+    const onUpdate = () => {
+      refreshDashboard();
+    };
+    window.addEventListener('stocksaathi-data-updated', onUpdate);
+    window.addEventListener('inventory-updated', onUpdate);
+    return () => {
+      window.removeEventListener('stocksaathi-data-updated', onUpdate);
+      window.removeEventListener('inventory-updated', onUpdate);
+    };
+  }, [refreshDashboard]);
+
+  const handleExploreDemo = async () => {
+    try {
+      await startDemoSession();
+      setView('workspace');
+      refreshDashboard();
+    } catch (e) {
+      setView('workspace');
+    }
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    setActivePage('Overview');
+    setView('landing');
+  };
+
+  if (initError) {
+    return (
+      <div className="init-error-screen">
+        <div className="modal-card" style={{ textAlign: 'center' }}>
+          <AlertTriangle size={32} color="#b74736" />
+          <h2>Unable to reach StockSaathi Backend</h2>
+          <p>{initError}</p>
+          <button
+            className="catalog-primary"
+            onClick={() => window.location.reload()}
+          >
+            Retry Connection
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (view === 'login') {
+    return (
+      <Login
+        onNavigateRegister={() => setView('register')}
+        onLoginSuccess={() => {
+          setView('workspace');
+          refreshDashboard();
+        }}
+        onExploreDemo={handleExploreDemo}
+      />
+    );
+  }
+
+  if (view === 'register') {
+    return (
+      <Register
+        onNavigateLogin={() => setView('login')}
+        onRegisterSuccess={() => {
+          setView('workspace');
+          refreshDashboard();
+        }}
+        onExploreDemo={handleExploreDemo}
+      />
+    );
+  }
+
+  if (view === 'landing') {
     return (
       <LandingPage
-        onGetStarted={() => setShowLanding(false)}
+        onExploreDemo={handleExploreDemo}
+        onOpenLogin={() => setView('login')}
+        onOpenRegister={() => setView('register')}
+        onOpenVoice={() => {
+          if (currentUser) {
+            setActivePage('AI Voice Workspace');
+            setView('workspace');
+          } else {
+            setView('login');
+          }
+        }}
       />
     );
   }
@@ -850,12 +961,43 @@ function App() {
       <Sidebar
         activePage={activePage}
         setActivePage={setActivePage}
+        business={business}
+        analytics={dashboardData?.analytics}
+        mobileOpen={mobileOpen}
+        setMobileOpen={setMobileOpen}
+        onLogout={handleLogout}
+        onStartTour={() => setShowTour(true)}
       />
 
       <Dashboard
         command={command}
         setCommand={setCommand}
         activePage={activePage}
+        setActivePage={setActivePage}
+        business={business}
+        onBusinessUpdated={setBusiness}
+        dashboardData={dashboardData}
+        dashLoading={dashLoading}
+        period={period}
+        setPeriod={setPeriod}
+        refreshDashboard={refreshDashboard}
+        setMobileOpen={setMobileOpen}
+        onStartTour={() => setShowTour(true)}
+      />
+
+      {/* GUIDED WEBSITE TOUR */}
+      <WebsiteTour
+        isOpen={showTour}
+        onClose={() => setShowTour(false)}
+        onNavigate={(page) => setActivePage(page)}
+      />
+
+      {/* GLOBAL FLOATING AI VOICE ASSISTANT */}
+      <GlobalVoiceAssistant
+        activePage={activePage}
+        setActivePage={setActivePage}
+        onNavigate={(page) => setActivePage(page)}
+        onDataUpdated={refreshDashboard}
       />
     </div>
   );

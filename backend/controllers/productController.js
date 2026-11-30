@@ -1,48 +1,121 @@
-
+const mongoose = require('mongoose');
+const Business = require('../models/Business');
 const Product = require('../models/Product');
+const InventoryTransaction = require('../models/InventoryTransaction');
+const { normalizeUnit } = require('../utils/unitUtils');
+const {
+  applyStockOperation,
+  undoInventoryTransaction,
+} = require('../services/inventoryService');
 
-// Add a new product
+// Add a new product (and log opening stock if > 0)
 const addProduct = async (req, res) => {
   try {
     const {
       businessId,
       name,
+      brand,
       sku,
+      barcode,
       category,
       unit,
       costPrice,
+      purchasePrice,
       sellingPrice,
       currentStock,
       minimumStock,
+      targetStock,
+      aliases,
+      supplierId,
+      location,
       expiryDate,
       trackExpiry,
+      image,
     } = req.body;
 
-    if (!businessId || !name || !sku || costPrice == null || sellingPrice == null) {
+    const resolvedCost =
+      costPrice !== undefined && costPrice !== null ? costPrice : purchasePrice;
+
+    if (
+      !businessId ||
+      !name ||
+      !sku ||
+      resolvedCost == null ||
+      sellingPrice == null
+    ) {
       return res.status(400).json({
         success: false,
-        message: 'Business ID, name, SKU, cost price, and selling price are required',
+        message:
+          'Business ID, name, SKU, purchase/cost price, and selling price are required',
       });
     }
 
+    const initialStock = Number(currentStock || 0);
+    if (!Number.isFinite(initialStock) || initialStock < 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Current stock must be zero or greater',
+      });
+    }
+
+    const parsedAliases = Array.isArray(aliases)
+      ? aliases.map((a) => String(a).trim()).filter(Boolean)
+      : typeof aliases === 'string'
+      ? aliases
+          .split(',')
+          .map((a) => a.trim())
+          .filter(Boolean)
+      : [];
+
+    const normalizedUnit = normalizeUnit(unit || 'piece') || 'piece';
+
     const product = await Product.create({
       businessId,
-      name,
-      sku,
-      category,
-      unit,
-      costPrice,
-      sellingPrice,
-      currentStock,
-      minimumStock,
-      expiryDate,
-      trackExpiry,
+      name: name.trim(),
+      brand: (brand || '').trim(),
+      sku: sku.trim(),
+      barcode: (barcode || '').trim(),
+      category: (category || 'General').trim(),
+      unit: normalizedUnit,
+      costPrice: Number(resolvedCost),
+      sellingPrice: Number(sellingPrice),
+      currentStock: initialStock,
+      minimumStock: Number(minimumStock ?? 5),
+      targetStock: Number(targetStock ?? 0),
+      aliases: parsedAliases,
+      supplierId: supplierId || null,
+      location: (location || 'Main Store').trim(),
+      expiryDate: expiryDate || null,
+      trackExpiry: Boolean(trackExpiry || expiryDate),
+      image: (image || '').trim(),
+      lastRestockedAt: initialStock > 0 ? new Date() : undefined,
     });
 
-    res.status(201).json({
+    if (initialStock > 0) {
+      await InventoryTransaction.create({
+        businessId,
+        productId: product._id,
+        productName: product.name,
+        operationType: 'stock_in',
+        quantity: initialStock,
+        quantityChange: initialStock,
+        unit: product.unit,
+        previousStock: 0,
+        updatedStock: initialStock,
+        reason: 'Opening stock on product creation',
+        source: 'manual_ui',
+      });
+    }
+
+    const populated = await Product.findById(product._id).populate(
+      'supplierId',
+      'name phone'
+    );
+
+    return res.status(201).json({
       success: true,
       message: 'Product added successfully',
-      data: product,
+      data: populated,
     });
   } catch (error) {
     if (error.code === 11000) {
@@ -52,7 +125,94 @@ const addProduct = async (req, res) => {
       });
     }
 
-    res.status(500).json({
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+// Bulk import products (CSV/JSON)
+const importProducts = async (req, res) => {
+  try {
+    const { businessId, products: rawList } = req.body;
+    if (!businessId || !Array.isArray(rawList) || rawList.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'businessId and a non-empty products array are required',
+      });
+    }
+
+    const created = [];
+    const skipped = [];
+
+    for (const row of rawList) {
+      if (!row.name || !row.sku) {
+        skipped.push({ row, reason: 'Missing name or SKU' });
+        continue;
+      }
+      const existing = await Product.findOne({
+        businessId,
+        sku: String(row.sku).trim(),
+      });
+      if (existing) {
+        skipped.push({ row, reason: `SKU ${row.sku} already exists` });
+        continue;
+      }
+
+      const initialStock = Math.max(0, Number(row.currentStock || 0));
+      const product = await Product.create({
+        businessId,
+        name: String(row.name).trim(),
+        brand: String(row.brand || '').trim(),
+        sku: String(row.sku).trim(),
+        barcode: String(row.barcode || '').trim(),
+        category: String(row.category || 'General').trim(),
+        unit: normalizeUnit(row.unit || 'piece') || 'piece',
+        costPrice: Math.max(0, Number(row.costPrice || row.purchasePrice || 0)),
+        sellingPrice: Math.max(0, Number(row.sellingPrice || 0)),
+        currentStock: initialStock,
+        minimumStock: Math.max(0, Number(row.minimumStock ?? 5)),
+        targetStock: Math.max(0, Number(row.targetStock ?? 0)),
+        aliases: Array.isArray(row.aliases)
+          ? row.aliases
+          : typeof row.aliases === 'string'
+          ? row.aliases.split(',').map((s) => s.trim()).filter(Boolean)
+          : [],
+        image: String(row.image || '').trim(),
+        trackExpiry: Boolean(row.expiryDate),
+        expiryDate: row.expiryDate || null,
+      });
+
+      if (initialStock > 0) {
+        await InventoryTransaction.create({
+          businessId,
+          productId: product._id,
+          productName: product.name,
+          operationType: 'stock_in',
+          quantity: initialStock,
+          quantityChange: initialStock,
+          unit: product.unit,
+          previousStock: 0,
+          updatedStock: initialStock,
+          reason: 'CSV product import opening stock',
+          source: 'manual_ui',
+        });
+      }
+
+      created.push(product);
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: `Imported ${created.length} products (${skipped.length} skipped).`,
+      importedCount: created.length,
+      skippedCount: skipped.length,
+      skipped,
+      data: created,
+    });
+  } catch (error) {
+    return res.status(500).json({
       success: false,
       message: error.message,
     });
@@ -62,42 +222,135 @@ const addProduct = async (req, res) => {
 // Get all products for a business
 const getProducts = async (req, res) => {
   try {
-    const { businessId } = req.query;
+    const { businessId, includeArchived } = req.query;
 
-    if (!businessId) {
+    if (!businessId || !mongoose.Types.ObjectId.isValid(businessId)) {
       return res.status(400).json({
         success: false,
-        message: 'Business ID is required',
+        message: 'Valid Business ID is required',
       });
     }
 
-    const products = await Product.find({ businessId }).sort({
-      createdAt: -1,
-    });
+    const filter = { businessId };
+    if (includeArchived !== 'true') {
+      filter.isActive = { $ne: false };
+    }
 
-    res.status(200).json({
+    const products = await Product.find(filter)
+      .populate('supplierId', 'name phone')
+      .sort({ createdAt: -1 });
+
+    return res.status(200).json({
       success: true,
       count: products.length,
       data: products,
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: error.message,
     });
   }
 };
 
-// Update a product
+// Update a product (logs transaction if stock changes!)
 const updateProduct = async (req, res) => {
   try {
+    const existing = await Product.findById(req.params.id);
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: 'Product not found',
+      });
+    }
+
+    const updates = { ...req.body };
+    if (updates.purchasePrice !== undefined && updates.costPrice === undefined) {
+      updates.costPrice = Number(updates.purchasePrice);
+    }
+    if (updates.unit) {
+      updates.unit = normalizeUnit(updates.unit) || existing.unit;
+    }
+    if (typeof updates.aliases === 'string') {
+      updates.aliases = updates.aliases
+        .split(',')
+        .map((a) => a.trim())
+        .filter(Boolean);
+    }
+    if (updates.supplierId === '') {
+      updates.supplierId = null;
+    }
+
+    // Never allow silent stock overwrite — record an InventoryTransaction if currentStock changed
+    const hasStockChange =
+      updates.currentStock !== undefined &&
+      Number(updates.currentStock) !== Number(existing.currentStock);
+    const requestedNewStock = Number(updates.currentStock);
+    delete updates.currentStock;
+
+    const product = await Product.findByIdAndUpdate(req.params.id, updates, {
+      new: true,
+      runValidators: true,
+    }).populate('supplierId', 'name phone');
+
+    if (hasStockChange && Number.isFinite(requestedNewStock)) {
+      await applyStockOperation({
+        businessId: existing.businessId,
+        productId: existing._id,
+        operationType: 'set_stock',
+        absoluteTarget: requestedNewStock,
+        reason: req.body.stockReason || 'Manual catalog edit adjustment',
+        source: 'manual_ui',
+      });
+    }
+
+    const refreshed = await Product.findById(product._id).populate(
+      'supplierId',
+      'name phone'
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'Product updated successfully',
+      data: refreshed,
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: 'This SKU already exists for this business',
+      });
+    }
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+// Archive or Delete a product
+const deleteProduct = async (req, res) => {
+  try {
+    const permanent = req.query.permanent === 'true';
+
+    if (permanent) {
+      const product = await Product.findByIdAndDelete(req.params.id);
+      if (!product) {
+        return res.status(404).json({
+          success: false,
+          message: 'Product not found',
+        });
+      }
+      return res.status(200).json({
+        success: true,
+        message: 'Product permanently deleted',
+      });
+    }
+
     const product = await Product.findByIdAndUpdate(
       req.params.id,
-      req.body,
-      {
-        new: true,
-        runValidators: true,
-      }
+      { isActive: false },
+      { new: true }
     );
 
     if (!product) {
@@ -107,44 +360,221 @@ const updateProduct = async (req, res) => {
       });
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
-      message: 'Product updated successfully',
+      message: 'Product archived successfully',
       data: product,
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: error.message,
     });
   }
 };
 
-// Delete a product
-const deleteProduct = async (req, res) => {
+// Perform a validated stock operation (receive, damaged, expired, return, adjustment, set_stock, transfer)
+const performStockOperation = async (req, res) => {
   try {
-    const product = await Product.findByIdAndDelete(req.params.id);
+    const { id } = req.params;
+    const {
+      businessId,
+      operationType,
+      quantity,
+      unit,
+      absoluteTarget,
+      reason,
+      location,
+      idempotencyKey,
+    } = req.body;
 
-    if (!product) {
-      return res.status(404).json({
+    if (!businessId || !operationType) {
+      return res.status(400).json({
         success: false,
-        message: 'Product not found',
+        message: 'businessId and operationType are required',
       });
     }
 
-    res.status(200).json({
+    const result = await applyStockOperation({
+      businessId,
+      productId: id,
+      operationType,
+      quantity,
+      inputUnit: unit,
+      absoluteTarget,
+      reason: reason || `Manual ${operationType}`,
+      source: 'manual_ui',
+      idempotencyKey,
+      metadata: location ? { location } : {},
+    });
+
+    if (operationType === 'transfer' && location) {
+      result.product.location = location;
+      await result.product.save();
+    }
+
+    return res.status(200).json({
       success: true,
-      message: 'Product deleted successfully',
+      message: `Stock updated: ${result.product.name} is now ${result.updatedStock} ${result.product.unit}`,
+      data: result,
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(error.statusCode || 500).json({
       success: false,
       message: error.message,
     });
   }
 };
 
-// Get low-stock products
+// Get inventory transaction history
+const getInventoryTransactions = async (req, res) => {
+  try {
+    const { businessId, productId, operationType, limit = 100 } = req.query;
+
+    if (!businessId || !mongoose.Types.ObjectId.isValid(businessId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid Business ID is required',
+      });
+    }
+
+    const filter = { businessId };
+    if (productId && mongoose.Types.ObjectId.isValid(productId)) {
+      filter.productId = productId;
+    }
+    if (operationType && operationType !== 'All') {
+      filter.operationType = operationType;
+    }
+
+    const transactions = await InventoryTransaction.find(filter)
+      .sort({ createdAt: -1 })
+      .limit(Math.min(Number(limit) || 100, 300));
+
+    return res.status(200).json({
+      success: true,
+      count: transactions.length,
+      data: transactions,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+// Undo an inventory transaction safely
+const undoTransactionEndpoint = async (req, res) => {
+  try {
+    const { businessId, transactionId, reason } = req.body;
+
+    if (!businessId || !mongoose.Types.ObjectId.isValid(businessId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid Business ID is required',
+      });
+    }
+
+    const result = await undoInventoryTransaction({
+      businessId,
+      transactionId: transactionId || null,
+      reason: reason || 'Manual undo from UI',
+      source: 'undo',
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Reversed ${result.originalTransaction.operationType} for ${result.product.name}. Stock restored to ${result.updatedStock} ${result.product.unit}.`,
+      data: result,
+    });
+  } catch (error) {
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message,
+      code: error.code,
+      saleId: error.saleId,
+    });
+  }
+};
+
+// Get low-stock, out-of-stock, expiry, and ageing alerts
+const getInventoryAlerts = async (req, res) => {
+  try {
+    const { businessId } = req.query;
+    if (!businessId || !mongoose.Types.ObjectId.isValid(businessId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid Business ID is required',
+      });
+    }
+
+    const business = await Business.findById(businessId);
+    const alertDays = business?.expiryAlertDays || 30;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const cutoff = new Date(today.getTime() + alertDays * 24 * 60 * 60 * 1000);
+
+    const products = await Product.find({
+      businessId,
+      isActive: { $ne: false },
+    })
+      .populate('supplierId', 'name phone')
+      .sort({ currentStock: 1 });
+
+    const outOfStock = [];
+    const lowStock = [];
+    const expired = [];
+    const nearExpiry = [];
+    const ageing = [];
+
+    for (const p of products) {
+      if (p.currentStock <= 0) {
+        outOfStock.push(p);
+      } else if (p.currentStock <= p.minimumStock) {
+        lowStock.push(p);
+      }
+
+      if (p.trackExpiry && p.expiryDate) {
+        const exp = new Date(p.expiryDate);
+        if (exp < today) {
+          expired.push(p);
+        } else if (exp <= cutoff) {
+          nearExpiry.push(p);
+        }
+      }
+
+      const restockedAt = new Date(p.lastRestockedAt || p.createdAt);
+      const ageDays = Math.floor(
+        (Date.now() - restockedAt.getTime()) / (1000 * 60 * 60 * 24)
+      );
+      if (ageDays >= 30 && p.currentStock > 0) {
+        ageing.push({
+          ...p.toObject(),
+          ageDays,
+        });
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        outOfStock,
+        lowStock,
+        expired,
+        nearExpiry,
+        ageing,
+        expiryAlertDays: alertDays,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+// Get low-stock products (legacy endpoint preserved)
 const getLowStockProducts = async (req, res) => {
   try {
     const { businessId } = req.query;
@@ -158,18 +588,19 @@ const getLowStockProducts = async (req, res) => {
 
     const products = await Product.find({
       businessId,
+      isActive: { $ne: false },
       $expr: {
         $lte: ['$currentStock', '$minimumStock'],
       },
     }).sort({ currentStock: 1 });
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       count: products.length,
       data: products,
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: error.message,
     });
@@ -178,8 +609,13 @@ const getLowStockProducts = async (req, res) => {
 
 module.exports = {
   addProduct,
+  importProducts,
   getProducts,
   updateProduct,
   deleteProduct,
+  performStockOperation,
+  getInventoryTransactions,
+  undoTransactionEndpoint,
+  getInventoryAlerts,
   getLowStockProducts,
 };

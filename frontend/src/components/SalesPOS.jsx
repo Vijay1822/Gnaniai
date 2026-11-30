@@ -1,5 +1,4 @@
-
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from 'react';
 import {
   Search,
   ShoppingCart,
@@ -11,30 +10,53 @@ import {
   CheckCircle2,
   AlertCircle,
   LoaderCircle,
-} from "lucide-react";
+  Printer,
+  X,
+  ScanBarcode,
+  QrCode,
+  ShieldAlert,
+  Calendar,
+} from 'lucide-react';
 
-import { getProducts, createSale } from "../services/api";
+import { getProducts, createSale } from '../services/api';
+import BarcodeScannerModal from './BarcodeScannerModal';
+import { useLanguage } from '../context/LanguageContext';
+import { getProductImageUrl } from '../services/productImages';
+
+const CONTINUOUS_UNITS = new Set(['kg', 'g', 'litre', 'liter', 'ml']);
 
 function SalesPOS() {
+  const { lang, t } = useLanguage();
   const [products, setProducts] = useState([]);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState('');
   const [cart, setCart] = useState([]);
-  const [paymentMethod, setPaymentMethod] = useState("Cash");
-  const [customerName, setCustomerName] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState('Cash');
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [discountType, setDiscountType] = useState('none');
+  const [discountValue, setDiscountValue] = useState('');
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
-  const [message, setMessage] = useState("");
-  const [messageType, setMessageType] = useState("");
+  const [message, setMessage] = useState('');
+  const [messageType, setMessageType] = useState('');
+  const [lastReceipt, setLastReceipt] = useState(null);
+
+  // Barcode Scanner & Payment State
+  const [showBarcodeScanner, setShowBarcodeScanner] = useState(false);
+  const [upiReference, setUpiReference] = useState('');
+  const [upiConfirmed, setUpiConfirmed] = useState(false);
+  const [showUpiQrModal, setShowUpiQrModal] = useState(false);
+  const [creditDueDate, setCreditDueDate] = useState('');
 
   const loadProducts = async () => {
     try {
       setLoading(true);
       const data = await getProducts();
-      setProducts(data);
+      setProducts(Array.isArray(data) ? data : []);
     } catch (error) {
-      console.error("Failed to load products:", error);
-      setMessage("Unable to load products from inventory.");
-      setMessageType("error");
+      console.error('Failed to load products:', error);
+      setMessage('Unable to load products from inventory.');
+      setMessageType('error');
     } finally {
       setLoading(false);
     }
@@ -42,75 +64,139 @@ function SalesPOS() {
 
   useEffect(() => {
     loadProducts();
+    window.addEventListener('stocksaathi-data-updated', loadProducts);
+
+    const handleLoadDraftBill = (e) => {
+      const draft = e.detail;
+      if (!draft || !Array.isArray(draft.items)) return;
+      if (draft.customerName) setCustomerName(draft.customerName);
+
+      setCart((currentCart) => {
+        const nextCart = [...currentCart];
+        for (const it of draft.items) {
+          const pId = String(it.productId);
+          const existingIdx = nextCart.findIndex((c) => String(c.productId) === pId);
+          if (existingIdx >= 0) {
+            if (it.action === 'remove') {
+              nextCart.splice(existingIdx, 1);
+            } else if (it.action === 'update') {
+              nextCart[existingIdx] = { ...nextCart[existingIdx], quantity: it.quantity };
+            } else {
+              nextCart[existingIdx] = {
+                ...nextCart[existingIdx],
+                quantity: nextCart[existingIdx].quantity + it.quantity,
+              };
+            }
+          } else if (it.action !== 'remove') {
+            nextCart.push({
+              productId: it.productId,
+              name: it.name,
+              price: it.price,
+              unit: it.unit,
+              availableStock: it.currentStock !== undefined ? it.currentStock : 999,
+              quantity: it.quantity,
+            });
+          }
+        }
+        return nextCart;
+      });
+
+      setMessage('Draft bill loaded from Voice Assistant. Review items and confirm payment below.');
+      setMessageType('success');
+    };
+
+    window.addEventListener('stocksaathi-load-draft-bill', handleLoadDraftBill);
+
+    return () => {
+      window.removeEventListener('stocksaathi-data-updated', loadProducts);
+      window.removeEventListener('stocksaathi-load-draft-bill', handleLoadDraftBill);
+    };
   }, []);
+
+  const [selectedCategory, setSelectedCategory] = useState('All');
+
+  const categories = useMemo(() => {
+    const set = new Set(['All']);
+    products.forEach((p) => {
+      if (p.category) set.add(p.category);
+    });
+    return Array.from(set);
+  }, [products]);
 
   const filteredProducts = products.filter((product) => {
     const searchText = search.toLowerCase();
-
-    return (
+    const matchesSearch =
+      !search ||
       product.name?.toLowerCase().includes(searchText) ||
-      product.sku?.toLowerCase().includes(searchText)
-    );
+      product.sku?.toLowerCase().includes(searchText) ||
+      product.barcode?.toLowerCase().includes(searchText);
+
+    const matchesCategory =
+      selectedCategory === 'All' || product.category === selectedCategory;
+
+    return matchesSearch && matchesCategory;
   });
 
   const addToCart = (product) => {
-    setMessage("");
+    setMessage('');
     setCart((currentCart) => {
       const existingItem = currentCart.find(
         (item) => item.productId === product._id
       );
 
       if (existingItem) {
-        if (existingItem.quantity >= product.currentStock) {
+        if (existingItem.quantity + 1 > product.currentStock) {
           setMessage(`Only ${product.currentStock} ${product.unit} available.`);
-          setMessageType("error");
+          setMessageType('error');
           return currentCart;
         }
-
         return currentCart.map((item) =>
           item.productId === product._id
-            ? { ...item, quantity: item.quantity + 1 }
+            ? { ...item, quantity: Number((item.quantity + 1).toFixed(3)) }
             : item
         );
       }
 
       if (product.currentStock <= 0) {
         setMessage(`${product.name} is out of stock.`);
-        setMessageType("error");
+        setMessageType('error');
         return currentCart;
       }
 
+      const defaultQty = Math.min(1, product.currentStock);
       return [
         ...currentCart,
         {
           productId: product._id,
           name: product.name,
           price: product.sellingPrice,
+          costPrice: product.costPrice || 0,
           unit: product.unit,
           availableStock: product.currentStock,
-          quantity: 1,
+          quantity: defaultQty,
+          image: getProductImageUrl(product),
         },
       ];
     });
   };
 
-  const updateQuantity = (productId, change) => {
+  const setItemQuantity = (productId, nextQtyRaw) => {
+    const nextQty = Number(nextQtyRaw);
     setCart((currentCart) =>
       currentCart
         .map((item) => {
           if (item.productId !== productId) return item;
-
-          const newQuantity = item.quantity + change;
-
-          if (newQuantity > item.availableStock) {
+          if (!Number.isFinite(nextQty) || nextQty <= 0) {
+            return { ...item, quantity: 0 };
+          }
+          if (nextQty > item.availableStock) {
             setMessage(
               `Only ${item.availableStock} ${item.unit} available for ${item.name}.`
             );
-            setMessageType("error");
+            setMessageType('error');
             return item;
           }
-
-          return { ...item, quantity: newQuantity };
+          return { ...item, quantity: Number(nextQty.toFixed(3)) };
         })
         .filter((item) => item.quantity > 0)
     );
@@ -127,55 +213,95 @@ function SalesPOS() {
     [cart]
   );
 
-  const totalAmount = useMemo(
+  const subtotal = useMemo(
     () =>
-      cart.reduce(
-        (total, item) => total + item.quantity * item.price,
-        0
-      ),
+      cart.reduce((total, item) => total + item.quantity * item.price, 0),
+    [cart]
+  );
+
+  const discountAmount = useMemo(() => {
+    const val = Number(discountValue) || 0;
+    if (val <= 0 || discountType === 'none') return 0;
+    if (discountType === 'flat') return Math.min(subtotal, val);
+    if (discountType === 'percent') {
+      return Math.min(subtotal, (subtotal * Math.min(val, 100)) / 100);
+    }
+    return 0;
+  }, [subtotal, discountType, discountValue]);
+
+  const totalAmount = Math.max(0, subtotal - discountAmount);
+
+  // Counter Margin Guard
+  const totalCost = useMemo(
+    () => cart.reduce((total, item) => total + item.quantity * (item.costPrice || 0), 0),
+    [cart]
+  );
+
+  const estimatedProfit = Math.max(0, totalAmount - totalCost);
+  const estimatedMarginPct =
+    totalAmount > 0 ? (((totalAmount - totalCost) / totalAmount) * 100).toFixed(1) : '0.0';
+
+  const lowMarginItems = useMemo(
+    () => cart.filter((item) => (item.costPrice || 0) > 0 && item.price < item.costPrice),
     [cart]
   );
 
   const handleCompleteSale = async () => {
+    if (processing) return;
     if (cart.length === 0) {
-      setMessage("Please add products to the cart first.");
-      setMessageType("error");
+      setMessage('Please add products to the cart first.');
+      setMessageType('error');
+      return;
+    }
+
+    if (paymentMethod === 'Credit' && !customerName.trim()) {
+      setMessage('Customer name is required for Credit / Udhaar sales.');
+      setMessageType('error');
       return;
     }
 
     setProcessing(true);
-    setMessage("");
+    setMessage('');
 
     try {
       const saleData = {
         items: cart.map((item) => ({
           productId: item.productId,
           quantity: item.quantity,
+          unit: item.unit,
         })),
         paymentMethod,
-        customerName: customerName.trim() || "Walk-in Customer",
+        customerName: customerName.trim() || 'Walk-in Customer',
+        customerPhone: customerPhone.trim(),
+        discountType,
+        discountValue: Number(discountValue) || 0,
+        upiReference: upiReference.trim(),
+        upiStatus: upiConfirmed ? 'confirmed' : 'pending',
+        isCreditSale: paymentMethod === 'Credit',
+        creditDueDate: creditDueDate || undefined,
       };
 
       const result = await createSale(saleData);
-
+      setLastReceipt(result.sale);
       setMessage(
-        `Sale completed successfully! Bill total: ₹${Number(
+        `Bill ${result.sale.invoiceNumber} completed! Total: ₹${Number(
           result.sale.totalAmount
-        ).toLocaleString("en-IN")}`
+        ).toLocaleString('en-IN')} (${paymentMethod})`
       );
-      setMessageType("success");
+      setMessageType('success');
 
       setCart([]);
-      setCustomerName("");
-
+      setCustomerName('');
+      setCustomerPhone('');
+      setDiscountType('none');
+      setDiscountValue('');
+      setUpiReference('');
+      setUpiConfirmed(false);
+      setCreditDueDate('');
       await loadProducts();
-
-      window.dispatchEvent(new Event("inventory-updated"));
     } catch (error) {
-      setMessage(error.message || "Unable to complete sale.");
-      setMessageType("error");
-
-      // Refresh inventory in case stock changed on the server
+      setMessage(error.message || 'Unable to complete sale.');
+      setMessageType('error');
       await loadProducts();
     } finally {
       setProcessing(false);
@@ -189,19 +315,20 @@ function SalesPOS() {
           <p className="section-eyebrow">POINT OF SALE</p>
           <h2>Sales & Billing</h2>
           <p className="sales-pos-subtitle">
-            Create bills and record customer purchases.
+            Create multi-item bills, apply discounts, and generate customer
+            receipts.
           </p>
         </div>
 
         <div className="pos-cart-count">
           <ShoppingCart size={18} />
-          <span>{totalItems} items</span>
+          <span>{Number(totalItems.toFixed(2))} units</span>
         </div>
       </div>
 
       {message && (
         <div className={`pos-message ${messageType}`}>
-          {messageType === "success" ? (
+          {messageType === 'success' ? (
             <CheckCircle2 size={18} />
           ) : (
             <AlertCircle size={18} />
@@ -210,17 +337,154 @@ function SalesPOS() {
         </div>
       )}
 
+      {/* Printable Invoice Receipt Modal */}
+      {lastReceipt && (
+        <div className="modal-backdrop">
+          <div className="modal-card invoice-modal">
+            <div className="modal-header">
+              <h3>Invoice {lastReceipt.invoiceNumber}</h3>
+              <button
+                className="catalog-icon-button"
+                onClick={() => setLastReceipt(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="invoice-body">
+              <div className="invoice-meta">
+                <div>
+                  <strong>Customer:</strong> {lastReceipt.customerName}
+                </div>
+                <div>
+                  <strong>Date:</strong>{' '}
+                  {new Date(lastReceipt.saleDate).toLocaleString('en-IN')}
+                </div>
+                <div>
+                  <strong>Payment:</strong> {lastReceipt.paymentMethod}
+                </div>
+              </div>
+              <table className="invoice-table">
+                <thead>
+                  <tr>
+                    <th>Item</th>
+                    <th>Qty</th>
+                    <th>Price</th>
+                    <th>Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lastReceipt.items.map((item, idx) => (
+                    <tr key={idx}>
+                      <td>{item.productName}</td>
+                      <td>
+                        {item.quantity} {item.unit}
+                      </td>
+                      <td>₹{item.price}</td>
+                      <td>₹{item.subtotal.toLocaleString('en-IN')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="invoice-totals">
+                <div>
+                  <span>Subtotal</span>
+                  <span>
+                    ₹
+                    {Number(
+                      lastReceipt.subtotal || lastReceipt.totalAmount
+                    ).toLocaleString('en-IN')}
+                  </span>
+                </div>
+                {lastReceipt.discountAmount > 0 && (
+                  <div>
+                    <span>Discount</span>
+                    <span>
+                      −₹{Number(lastReceipt.discountAmount).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                )}
+                <div className="invoice-grand">
+                  <strong>Grand Total</strong>
+                  <strong>
+                    ₹{Number(lastReceipt.totalAmount).toLocaleString('en-IN')}
+                  </strong>
+                </div>
+              </div>
+            </div>
+            <div className="catalog-form-actions">
+              <button
+                className="catalog-secondary"
+                onClick={() => window.print()}
+              >
+                <Printer size={15} /> Print Receipt
+              </button>
+              <button
+                className="catalog-primary"
+                onClick={() => setLastReceipt(null)}
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="pos-layout">
-        {/* Product Selection */}
         <div className="pos-products-panel">
-          <div className="pos-search">
-            <Search size={18} />
-            <input
-              type="text"
-              placeholder="Search products by name or SKU..."
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
+          <div className="pos-search" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Search size={18} />
+              <input
+                type="text"
+                placeholder={t('billing.searchProducts') || 'Search products by name, SKU, or barcode...'}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </div>
+            <button
+              type="button"
+              className="catalog-secondary"
+              data-tour="btn-barcode-scan"
+              onClick={() => setShowBarcodeScanner(true)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '8px 14px',
+                background: '#173D30',
+                color: '#FFF',
+                borderRadius: '10px',
+                border: 'none',
+                fontWeight: 650,
+                fontSize: '12.5px',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+              title="Open Barcode Camera Scanner"
+            >
+              <ScanBarcode size={16} /> {t('stock.scanBarcode') || 'Scan Barcode'}
+            </button>
+          </div>
+
+          {/* Product Category Filter Pills */}
+          <div className="pos-category-pills" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', margin: '10px 0 16px' }}>
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                className={`ss-badge ${selectedCategory === cat ? 'ss-badge-success' : 'ss-badge-neutral'}`}
+                style={{
+                  cursor: 'pointer',
+                  padding: '6px 14px',
+                  fontSize: '12px',
+                  fontWeight: 650,
+                  border: selectedCategory === cat ? '1px solid var(--ss-forest-600)' : '1px solid var(--ss-cream-300)',
+                }}
+                onClick={() => setSelectedCategory(cat)}
+              >
+                {cat}
+              </button>
+            ))}
           </div>
 
           {loading ? (
@@ -243,19 +507,29 @@ function SalesPOS() {
                   disabled={product.currentStock <= 0}
                 >
                   <div className="pos-product-top">
-                    <div className="pos-product-avatar">
-                      {product.name?.charAt(0).toUpperCase()}
+                    <div className="pos-product-avatar" style={{ overflow: 'hidden', width: '56px', height: '56px', borderRadius: '12px', background: '#F5F2EA', flexShrink: 0 }}>
+                      <img
+                        src={getProductImageUrl(product)}
+                        alt={product.name}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        loading="lazy"
+                        onError={(e) => {
+                          e.target.style.display = 'none';
+                        }}
+                      />
                     </div>
                     <span
                       className={`pos-stock-badge ${
                         product.currentStock <= product.minimumStock
-                          ? "low"
-                          : "available"
+                          ? 'low'
+                          : 'available'
                       }`}
                     >
-                      {product.currentStock <= product.minimumStock
-                        ? "Low Stock"
-                        : "Available"}
+                      {product.currentStock <= 0
+                        ? 'Out of Stock'
+                        : product.currentStock <= product.minimumStock
+                        ? 'Low Stock'
+                        : 'Available'}
                     </span>
                   </div>
 
@@ -266,7 +540,7 @@ function SalesPOS() {
 
                   <div className="pos-product-bottom">
                     <strong>
-                      ₹{Number(product.sellingPrice).toLocaleString("en-IN")}
+                      ₹{Number(product.sellingPrice).toLocaleString('en-IN')}
                     </strong>
                     <span>
                       {product.currentStock} {product.unit} left
@@ -283,121 +557,314 @@ function SalesPOS() {
           )}
         </div>
 
-        {/* Cart and Bill */}
         <div className="pos-cart-panel">
           <div className="pos-cart-heading">
             <div>
               <h3>
                 <ShoppingCart size={19} />
-                Current Bill
+                {t('billing.cartTitle') || 'Current Bill'}
               </h3>
-              <p>Review items before checkout</p>
+              <p>Review items, discounts & checkout</p>
             </div>
             <span className="pos-cart-number">{cart.length}</span>
           </div>
 
-          <div className="pos-customer-field">
-            <label>Customer Name</label>
-            <input
-              type="text"
-              placeholder="Walk-in Customer"
-              value={customerName}
-              onChange={(event) => setCustomerName(event.target.value)}
-            />
+          <div className="pos-customer-row">
+            <div className="pos-customer-field">
+              <label>{t('billing.customerName') || 'Customer Name'}</label>
+              <input
+                type="text"
+                placeholder="Walk-in Customer"
+                value={customerName}
+                onChange={(event) => setCustomerName(event.target.value)}
+              />
+            </div>
+            <div className="pos-customer-field">
+              <label>{t('billing.customerPhone') || 'Phone (optional)'}</label>
+              <input
+                type="text"
+                placeholder="10-digit mobile"
+                value={customerPhone}
+                onChange={(event) => setCustomerPhone(event.target.value)}
+              />
+            </div>
           </div>
 
           <div className="pos-cart-items">
             {cart.length === 0 ? (
               <div className="pos-empty-cart">
                 <ShoppingCart size={34} />
-                <h4>Your bill is empty</h4>
-                <p>Select products to add them here.</p>
+                <h4>{t('billing.emptyCart') || 'Your bill is empty'}</h4>
+                <p>Select products from the left to build a bill.</p>
               </div>
             ) : (
-              cart.map((item) => (
-                <div className="pos-cart-item" key={item.productId}>
-                  <div className="pos-cart-item-info">
-                    <h4>{item.name}</h4>
-                    <p>
-                      ₹{Number(item.price).toLocaleString("en-IN")} /{" "}
-                      {item.unit}
-                    </p>
-                  </div>
+              cart.map((item) => {
+                const isContinuous = CONTINUOUS_UNITS.has(
+                  String(item.unit || '').toLowerCase()
+                );
+                const step = isContinuous ? 0.5 : 1;
 
-                  <div className="pos-cart-item-controls">
-                    <div className="pos-quantity-control">
-                      <button
-                        onClick={() => updateQuantity(item.productId, -1)}
-                        aria-label="Decrease quantity"
-                      >
-                        <Minus size={13} />
-                      </button>
-
-                      <span>{item.quantity}</span>
-
-                      <button
-                        onClick={() => updateQuantity(item.productId, 1)}
-                        aria-label="Increase quantity"
-                      >
-                        <Plus size={13} />
-                      </button>
+                return (
+                  <div className="pos-cart-item" key={item.productId} style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <div style={{ width: '44px', height: '44px', borderRadius: '8px', overflow: 'hidden', flexShrink: 0, background: '#F5F2EA', border: '1px solid #E4DFD0' }}>
+                      <img
+                        src={item.image || getProductImageUrl(item)}
+                        alt={item.name}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        loading="lazy"
+                        onError={(e) => { e.target.style.display = 'none'; }}
+                      />
+                    </div>
+                    <div className="pos-cart-item-info" style={{ flex: 1 }}>
+                      <h4>{item.name}</h4>
+                      <p>
+                        ₹{Number(item.price).toLocaleString('en-IN')} / {item.unit}
+                      </p>
                     </div>
 
-                    <strong>
-                      ₹
-                      {(
-                        item.price * item.quantity
-                      ).toLocaleString("en-IN")}
-                    </strong>
+                    <div className="pos-cart-item-controls">
+                      <div className="pos-quantity-control">
+                        <button
+                          onClick={() =>
+                            setItemQuantity(item.productId, item.quantity - step)
+                          }
+                          aria-label="Decrease quantity"
+                        >
+                          <Minus size={13} />
+                        </button>
 
-                    <button
-                      className="pos-remove-item"
-                      onClick={() => removeFromCart(item.productId)}
-                      aria-label="Remove item"
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                        <input
+                          type="number"
+                          step={isContinuous ? '0.1' : '1'}
+                          min="0"
+                          max={item.availableStock}
+                          value={item.quantity}
+                          onChange={(e) =>
+                            setItemQuantity(item.productId, e.target.value)
+                          }
+                          className="pos-qty-inline"
+                        />
+
+                        <button
+                          onClick={() =>
+                            setItemQuantity(item.productId, item.quantity + step)
+                          }
+                          aria-label="Increase quantity"
+                        >
+                          <Plus size={13} />
+                        </button>
+                      </div>
+
+                      <strong>
+                        ₹{(item.price * item.quantity).toLocaleString('en-IN')}
+                      </strong>
+
+                      <button
+                        className="pos-remove-item"
+                        onClick={() => removeFromCart(item.productId)}
+                        aria-label="Remove item"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
 
-          <div className="pos-payment-section">
-            <label>Payment Method</label>
+          <div className="pos-discount-row">
+            <label>Discount</label>
+            <div className="pos-discount-inputs">
+              <select
+                value={discountType}
+                onChange={(e) => setDiscountType(e.target.value)}
+              >
+                <option value="none">No discount</option>
+                <option value="flat">Flat ₹</option>
+                <option value="percent">Percent %</option>
+              </select>
+              {discountType !== 'none' && (
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={discountValue}
+                  onChange={(e) => setDiscountValue(e.target.value)}
+                  placeholder={discountType === 'percent' ? 'e.g. 5%' : 'e.g. 20'}
+                />
+              )}
+            </div>
+          </div>
 
+          <div className="pos-payment-section">
+            <label>{t('billing.paymentMethod') || 'Payment Method'}</label>
             <div className="pos-payment-options">
-              {["Cash", "UPI", "Card", "Credit"].map((method) => (
+              {['Cash', 'UPI', 'Credit'].map((method) => (
                 <button
                   key={method}
-                  className={
-                    paymentMethod === method ? "selected" : ""
-                  }
+                  className={paymentMethod === method ? 'selected' : ''}
                   onClick={() => setPaymentMethod(method)}
                 >
-                  {method === "Cash" ? (
-                    <Banknote size={16} />
+                  {method === 'Cash' ? (
+                    <><Banknote size={16} /> {t('billing.cash') || 'Cash'}</>
+                  ) : method === 'UPI' ? (
+                    <><QrCode size={16} /> {t('billing.upi') || 'UPI / Online'}</>
                   ) : (
-                    <CreditCard size={16} />
+                    <><CreditCard size={16} /> {t('billing.khata') || 'Khata (Credit)'}</>
                   )}
-                  {method}
                 </button>
               ))}
             </div>
+
+            {/* UPI Payment Verification Controls */}
+            {paymentMethod === 'UPI' && (
+              <div
+                style={{
+                  marginTop: '10px',
+                  padding: '12px',
+                  background: '#F0ECE1',
+                  borderRadius: '12px',
+                  border: '1px solid #DFD8C8',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                  <span style={{ fontSize: '12px', fontWeight: 750, color: '#173D30' }}>
+                    UPI / Digital Collection
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowUpiQrModal(true)}
+                    style={{
+                      padding: '4px 8px',
+                      borderRadius: '6px',
+                      border: '1px solid #C6A76A',
+                      background: '#FFF8EC',
+                      color: '#8A6D3B',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                    }}
+                  >
+                    <QrCode size={13} /> View QR Code
+                  </button>
+                </div>
+
+                <input
+                  type="text"
+                  placeholder="Enter UPI UTR / Reference ID (Optional)..."
+                  value={upiReference}
+                  onChange={(e) => setUpiReference(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '8px 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #D6D0C2',
+                    fontSize: '12.5px',
+                    marginBottom: '8px',
+                    background: '#FFF',
+                  }}
+                />
+
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    fontSize: '12px',
+                    color: '#3B473D',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={upiConfirmed}
+                    onChange={(e) => setUpiConfirmed(e.target.checked)}
+                  />
+                  <span>Verified payment received on shopkeeper device</span>
+                </label>
+              </div>
+            )}
+
+            {/* Credit (Udhaar) Due Date Control */}
+            {paymentMethod === 'Credit' && (
+              <div
+                style={{
+                  marginTop: '10px',
+                  padding: '12px',
+                  background: '#FFF8EC',
+                  borderRadius: '12px',
+                  border: '1px solid #C6A76A',
+                }}
+              >
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#8A6D3B', marginBottom: '4px' }}>
+                  Promise / Due Date for Udhaar Settlement
+                </label>
+                <input
+                  type="date"
+                  value={creditDueDate}
+                  onChange={(e) => setCreditDueDate(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '8px 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #D6D0C2',
+                    fontSize: '12.5px',
+                    background: '#FFF',
+                  }}
+                />
+              </div>
+            )}
           </div>
 
           <div className="pos-bill-summary">
             <div>
-              <span>Items</span>
-              <span>{totalItems}</span>
+              <span>{t('billing.subtotal') || 'Subtotal'}</span>
+              <span>₹{subtotal.toLocaleString('en-IN')}</span>
             </div>
-            <div>
-              <span>Subtotal</span>
-              <span>₹{totalAmount.toLocaleString("en-IN")}</span>
-            </div>
+            {discountAmount > 0 && (
+              <div>
+                <span>{t('billing.discount') || 'Discount'}</span>
+                <span>−₹{discountAmount.toLocaleString('en-IN')}</span>
+              </div>
+            )}
+
+            {/* Counter Margin Guard Indicator */}
+            {cart.length > 0 && (
+              <div
+                style={{
+                  padding: '6px 8px',
+                  borderRadius: '8px',
+                  background: lowMarginItems.length > 0 ? '#FDEAE8' : '#EDF4EE',
+                  border: `1px solid ${lowMarginItems.length > 0 ? '#E29587' : '#3B7C59'}`,
+                  margin: '4px 0',
+                  fontSize: '11.5px',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+              >
+                <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: lowMarginItems.length > 0 ? '#B74736' : '#276744', fontWeight: 650 }}>
+                  <ShieldAlert size={14} /> Margin Guard: {estimatedMarginPct}%
+                </span>
+                <span style={{ color: lowMarginItems.length > 0 ? '#B74736' : '#276744', fontWeight: 600 }}>
+                  Est. Profit: ₹{estimatedProfit.toLocaleString('en-IN')}
+                </span>
+              </div>
+            )}
+
+            {lowMarginItems.length > 0 && (
+              <div style={{ fontSize: '11px', color: '#B74736', marginBottom: '4px' }}>
+                Selling below purchase cost on: {lowMarginItems.map((i) => i.name).join(', ')}
+              </div>
+            )}
+
             <div className="pos-total-row">
-              <strong>Total Amount</strong>
-              <strong>₹{totalAmount.toLocaleString("en-IN")}</strong>
+              <strong>{t('billing.finalTotal') || 'Total Amount'}</strong>
+              <strong>₹{totalAmount.toLocaleString('en-IN')}</strong>
             </div>
           </div>
 
@@ -409,17 +876,102 @@ function SalesPOS() {
             {processing ? (
               <>
                 <LoaderCircle size={18} className="pos-spinner" />
-                Processing Sale...
+                {t('billing.processing') || 'Processing Sale...'}
               </>
             ) : (
               <>
                 <CheckCircle2 size={18} />
-                Complete Sale · ₹{totalAmount.toLocaleString("en-IN")}
+                {t('billing.completeSale') || 'Complete Sale'} · ₹{totalAmount.toLocaleString('en-IN')}
               </>
             )}
           </button>
         </div>
       </div>
+
+      {/* Barcode Camera Scanner Modal */}
+      <BarcodeScannerModal
+        isOpen={showBarcodeScanner}
+        onClose={() => setShowBarcodeScanner(false)}
+        mode="billing"
+        onProductScanned={(product) => addToCart(product)}
+      />
+
+      {/* UPI QR Display Modal */}
+      {showUpiQrModal && (
+        <div
+          className="modal-backdrop"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(18, 38, 28, 0.72)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+        >
+          <div
+            className="modal-card"
+            style={{
+              maxWidth: '380px',
+              width: '100%',
+              background: '#FFF',
+              borderRadius: '20px',
+              padding: '24px',
+              textAlign: 'center',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+              <h3 style={{ margin: 0, fontSize: '16px', color: '#173D30' }}>Scan to Pay via UPI</h3>
+              <button
+                onClick={() => setShowUpiQrModal(false)}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#888' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div style={{ padding: '16px', background: '#F8F6F0', borderRadius: '16px', display: 'inline-block', marginBottom: '14px' }}>
+              <img
+                src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(
+                  `upi://pay?pa=kirana.store@okhdfcbank&pn=StockSaathi Kirana&am=${totalAmount}&cu=INR`
+                )}`}
+                alt="UPI QR Code"
+                style={{ width: '180px', height: '180px', borderRadius: '8px' }}
+              />
+            </div>
+
+            <div style={{ fontSize: '18px', fontWeight: 800, color: '#173D30', marginBottom: '4px' }}>
+              ₹{totalAmount.toLocaleString('en-IN')}
+            </div>
+            <p style={{ fontSize: '12px', color: '#687366', margin: '0 0 16px' }}>
+              Scan with any UPI app (GPay, PhonePe, Paytm, BHIM)
+            </p>
+
+            <button
+              type="button"
+              onClick={() => {
+                setUpiConfirmed(true);
+                setShowUpiQrModal(false);
+              }}
+              style={{
+                width: '100%',
+                padding: '10px',
+                borderRadius: '10px',
+                border: 'none',
+                background: '#173D30',
+                color: '#FFF',
+                fontWeight: 700,
+                fontSize: '13px',
+                cursor: 'pointer',
+              }}
+            >
+              Mark Payment Received
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
