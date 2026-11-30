@@ -1540,6 +1540,80 @@ const CLARIFICATION_RESOLVERS = {
   },
 };
 
+async function executeDeterministicVoiceCommand(transcript, ctx) {
+  const text = String(transcript || '').trim().toLowerCase();
+  if (!text) return null;
+
+  // 1. Undo
+  if (/^undo(\s+my\s+last)?/i.test(text) || text.includes('undo my last') || text.includes('undo last') || text.includes('वापस लो') || text.includes('రద్దు చేయి')) {
+    return await TOOL_HANDLERS.undo_last_action({}, ctx);
+  }
+
+  // 2. Low stock alerts
+  if (text.includes('running low') || text.includes('low stock') || text.includes('out of stock') || text.includes('कम स्टॉक') || text.includes('తక్కువగా ఉన్న')) {
+    return await TOOL_HANDLERS.get_business_analytics({ scope: 'low_stock' }, ctx);
+  }
+
+  // 3. Today's sales
+  if (text.includes("today's sales") || text.includes('today sales') || text.includes('sales today') || text.includes('आज की बिक्री') || text.includes('ఈరోజు అమ్మకాలు')) {
+    return await TOOL_HANDLERS.get_business_analytics({ scope: 'sales_today' }, ctx);
+  }
+
+  // 4. Sold / Sale
+  const soldMatch = text.match(/(?:we\s+)?(?:sold|sell|sale)\s+([0-9.]+)\s*(\w+)?\s+(?:of\s+)?(.+)/i);
+  if (soldMatch) {
+    const qty = Number(soldMatch[1]);
+    const unitWord = soldMatch[2] || '';
+    const prodName = soldMatch[3].replace(/^(of\s+|packets\s+of\s+|boxes\s+of\s+|kg\s+of\s+)/i, '').trim();
+    return await TOOL_HANDLERS.create_sale_bill({
+      productName: prodName,
+      quantity: qty,
+      unit: unitWord,
+      paymentMethod: 'Cash',
+    }, ctx);
+  }
+
+  // 5. Purchase order
+  const poMatch = text.match(/(?:create\s+(?:a\s+)?purchase\s+order|raise\s+po|order)\s+(?:for\s+)?([0-9.]+)\s*(\w+)?\s+(?:of\s+)?(.+)/i);
+  if (poMatch) {
+    const qty = Number(poMatch[1]);
+    const unitWord = poMatch[2] || '';
+    const prodName = poMatch[3].replace(/^(of\s+|kg\s+of\s+)/i, '').trim();
+    return await TOOL_HANDLERS.create_purchase_order({
+      productName: prodName,
+      quantity: qty,
+      unit: unitWord,
+    }, ctx);
+  }
+
+  // 6. Add stock or add product
+  const addMatch = text.match(/^(?:add|stock\s+in|restock)\s+([0-9.]+)\s*(\w+)?\s+(?:of\s+)?(.+)/i);
+  if (addMatch) {
+    const qty = Number(addMatch[1]);
+    const unitWord = addMatch[2] || '';
+    const prodName = addMatch[3].replace(/^(of\s+|kg\s+of\s+|pieces\s+of\s+|packets\s+of\s+)/i, '').trim();
+    
+    const match = findMatchingProducts(ctx.products, prodName);
+    if (match.matchType === 'exact' || match.matchType === 'single') {
+      return await TOOL_HANDLERS.adjust_inventory_stock({
+        productName: match.product.name,
+        quantity: qty,
+        unit: unitWord || match.product.unit,
+        operationType: 'ADD',
+      }, ctx);
+    } else {
+      return await TOOL_HANDLERS.add_new_product({
+        name: prodName,
+        quantity: qty,
+        unit: unitWord || 'piece',
+        category: 'Grocery',
+      }, ctx);
+    }
+  }
+
+  return null;
+}
+
 // ---------------- MAIN CONTROLLER ----------------
 
 exports.processVoiceQuery = async (req, res) => {
@@ -1684,17 +1758,6 @@ exports.processVoiceQuery = async (req, res) => {
       });
     }
 
-    if (!groq || !isGroqConfigured) {
-      return res.status(200).json({
-        success: false,
-        configured: false,
-        status: 'unconfigured',
-        intent: 'unconfigured',
-        answer: 'AI Voice & NLP processing is currently unconfigured. Please configure GROQ_API_KEY in backend/.env to enable automated speech recognition and command execution. Direct screen navigation and manual inputs remain fully operational.',
-        transcript: cleanTranscript,
-      });
-    }
-
     const detectedLang = detectTranscriptLanguage(cleanTranscript);
     const [products, suppliers] = await Promise.all([
       Product.find({ businessId, isActive: { $ne: false } }).populate('supplierId', 'name'),
@@ -1713,6 +1776,34 @@ exports.processVoiceQuery = async (req, res) => {
       haltPendingCreate: null,
       haltWithResponse: null,
     };
+
+    if (!groq || !isGroqConfigured) {
+      const deterministicRes = await executeDeterministicVoiceCommand(cleanTranscript, ctx);
+      if (deterministicRes && deterministicRes.answer) {
+        return res.json({
+          success: true,
+          status: 'completed',
+          transcript: cleanTranscript,
+          answer: deterministicRes.answer,
+          language: detectedLang || business.preferredLanguage || 'English',
+          actionResult: ctx.lastActionResult || undefined,
+          undoableTransactionId: ctx.undoableTransactionId || undefined,
+          mutatedEntities:
+            ctx.mutatedEntities.size > 0
+              ? Array.from(ctx.mutatedEntities)
+              : undefined,
+        });
+      }
+
+      return res.status(200).json({
+        success: false,
+        configured: false,
+        status: 'unconfigured',
+        intent: 'unconfigured',
+        answer: 'AI Voice & NLP processing is currently unconfigured. Please configure GROQ_API_KEY in backend/.env to enable automated speech recognition and command execution. Direct screen navigation and manual inputs remain fully operational.',
+        transcript: cleanTranscript,
+      });
+    }
 
     const catalogSummary = products
       .map((p) => `${p.name}[${p.unit}]`)
@@ -1892,6 +1983,26 @@ Rules:
     });
   } catch (error) {
     console.error('Voice assistant error:', error);
+    try {
+      if (typeof ctx !== 'undefined' && ctx && typeof cleanTranscript !== 'undefined' && cleanTranscript) {
+        const fallbackRes = await executeDeterministicVoiceCommand(cleanTranscript, ctx);
+        if (fallbackRes && fallbackRes.answer) {
+          return res.json({
+            success: true,
+            status: 'completed',
+            transcript: cleanTranscript,
+            answer: fallbackRes.answer,
+            language: ctx.detectedLang || 'English',
+            actionResult: ctx.lastActionResult || undefined,
+            undoableTransactionId: ctx.undoableTransactionId || undefined,
+            mutatedEntities:
+              ctx.mutatedEntities.size > 0
+                ? Array.from(ctx.mutatedEntities)
+                : undefined,
+          });
+        }
+      }
+    } catch (_) {}
     return res.status(error.statusCode || 500).json({
       success: false,
       status: 'error',

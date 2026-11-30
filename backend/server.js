@@ -20,6 +20,7 @@ process.on('unhandledRejection', (reason, promise) => {
 });
 
 const express = require('express');
+const mongoose = require('mongoose');
 const cors = require('cors');
 const helmet = require('helmet');
 const connectDB = require('./config/db');
@@ -39,15 +40,33 @@ const authRoutes = require('./routes/authRoutes');
 
 const app = express();
 
-app.use(helmet());
+app.use(helmet({ crossOriginResourcePolicy: false }));
 app.use(
   cors({
-    origin: process.env.FRONTEND_ORIGIN || 'http://localhost:5173',
+    origin: (origin, callback) => {
+      // Allow requests from all origins (Netlify, Vercel, localhost, Mobile apps)
+      callback(null, true);
+    },
+    credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'x-business-id', 'Authorization'],
   })
 );
 app.use(express.json({ limit: '5mb' }));
+
+// Serverless DB auto-reconnect middleware (vital for Vercel functions)
+app.use(async (req, res, next) => {
+  if (req.path === '/api/health' || req.path === '/') {
+    return next();
+  }
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    console.error('Serverless DB middleware notice:', err.message);
+    next();
+  }
+});
 
 app.use('/api/auth', authRoutes);
 app.use('/api/businesses', businessRoutes);
@@ -66,6 +85,7 @@ app.get('/', (req, res) => {
     message: 'Welcome to StockSaathi AI API',
     status: 'running',
     version: '2.0.0',
+    platform: process.env.VERCEL ? 'vercel' : 'node',
   });
 });
 
@@ -73,6 +93,8 @@ app.get('/api/health', (req, res) => {
   res.json({
     success: true,
     message: 'StockSaathi AI backend is healthy',
+    platform: process.env.VERCEL ? 'vercel' : 'node',
+    database: mongoose.connection?.readyState === 1 ? 'connected' : 'connecting',
   });
 });
 
@@ -101,4 +123,8 @@ const startServer = async () => {
   });
 };
 
-startServer();
+if (!process.env.VERCEL) {
+  startServer();
+}
+
+module.exports = app;

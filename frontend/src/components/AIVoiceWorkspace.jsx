@@ -108,6 +108,8 @@ function AIVoiceWorkspace({ onNavigate }) {
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
   const activeAudioRef = useRef(null);
+  const recognitionRef = useRef(null);
+  const browserTranscriptRef = useRef('');
 
   useEffect(() => {
     ensureBusinessInitialized().catch((err) => {
@@ -318,6 +320,38 @@ function AIVoiceWorkspace({ onNavigate }) {
   const startRecording = async () => {
     try {
       setError('');
+      browserTranscriptRef.current = '';
+
+      // 1. Start browser-native SpeechRecognition for instant, client-side zero-key transcription
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SpeechRecognition) {
+        try {
+          const rec = new SpeechRecognition();
+          rec.continuous = true;
+          rec.interimResults = true;
+          rec.lang = 'en-IN';
+          rec.onresult = (event) => {
+            let accumulated = '';
+            for (let i = 0; i < event.results.length; i++) {
+              accumulated += event.results[i][0].transcript;
+            }
+            const clean = accumulated.trim();
+            if (clean) {
+              browserTranscriptRef.current = clean;
+              setTextCommand(clean);
+            }
+          };
+          rec.onerror = (e) => {
+            console.warn('Browser SpeechRecognition note:', e?.error);
+          };
+          rec.start();
+          recognitionRef.current = rec;
+        } catch (speechErr) {
+          console.warn('Browser speech recognition start note:', speechErr);
+        }
+      }
+
+      // 2. Also start MediaRecorder for audio blob processing
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mediaRecorder = new MediaRecorder(stream);
 
@@ -338,7 +372,7 @@ function AIVoiceWorkspace({ onNavigate }) {
         await processAudioBlob(audioBlob);
       };
 
-      mediaRecorder.start();
+      mediaRecorder.start(250);
       setStage('recording');
     } catch (err) {
       setStage('error');
@@ -350,6 +384,11 @@ function AIVoiceWorkspace({ onNavigate }) {
   };
 
   const stopRecording = () => {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch (_) {}
+    }
     if (mediaRecorderRef.current && stage === 'recording') {
       mediaRecorderRef.current.stop();
       setStage('processing');
@@ -359,6 +398,15 @@ function AIVoiceWorkspace({ onNavigate }) {
   const processAudioBlob = async (audioBlob) => {
     try {
       setError('');
+
+      // Fast-path: If browser SpeechRecognition already captured live speech
+      const localTranscript = browserTranscriptRef.current.trim();
+      if (localTranscript) {
+        browserTranscriptRef.current = '';
+        await submitCommandText(localTranscript);
+        return;
+      }
+
       let blobToSend = audioBlob;
       let filename = 'recording.webm';
       try {
@@ -372,6 +420,12 @@ function AIVoiceWorkspace({ onNavigate }) {
 
       const sttData = await sendVoiceSTT(formData);
       if (sttData?.configured === false) {
+        if (browserTranscriptRef.current.trim()) {
+          const text = browserTranscriptRef.current.trim();
+          browserTranscriptRef.current = '';
+          await submitCommandText(text);
+          return;
+        }
         setStage('idle');
         setError('Voice recognition API key is not configured on backend. You can type your command below.');
         return;
