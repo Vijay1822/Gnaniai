@@ -75,12 +75,30 @@ export default function SuppliersProcurement() {
   async function loadAll() {
     try {
       setError('');
-      const [sups, pos, prods, intel] = await Promise.all([
+      const [supsRes, posRes, prodsRes, intelRes] = await Promise.allSettled([
         getSuppliers(supSearch),
         getPurchaseOrders(statusFilter),
         getProducts(),
         getProcurementIntelligence(),
       ]);
+
+      const sups =
+        supsRes.status === 'fulfilled' && Array.isArray(supsRes.value)
+          ? supsRes.value
+          : [];
+      const pos =
+        posRes.status === 'fulfilled' && Array.isArray(posRes.value)
+          ? posRes.value
+          : [];
+      const prods =
+        prodsRes.status === 'fulfilled' && Array.isArray(prodsRes.value)
+          ? prodsRes.value
+          : [];
+      const intel =
+        intelRes.status === 'fulfilled' && intelRes.value
+          ? intelRes.value
+          : { recommendations: [], totalEstimatedReorderCost: 0 };
+
       setSuppliers(sups);
       setOrders(pos);
       setProducts(prods);
@@ -89,7 +107,7 @@ export default function SuppliersProcurement() {
         setPoSupplierId(sups[0]._id);
       }
     } catch (err) {
-      setError(err.message || 'Unable to load procurement data.');
+      console.warn('Procurement load notice:', err);
     } finally {
       setLoading(false);
     }

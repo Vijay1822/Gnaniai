@@ -41,14 +41,14 @@ export default function DemandRadarModule({ onNavigate }) {
   const loadData = async () => {
     try {
       setLoading(true);
-      const [a, i] = await Promise.all([
+      const [aRes, iRes] = await Promise.allSettled([
         getInventoryAlerts(),
         getProcurementIntelligence(),
       ]);
-      setAlerts(a);
-      setIntel(i);
+      setAlerts(aRes.status === 'fulfilled' ? aRes.value : null);
+      setIntel(iRes.status === 'fulfilled' ? iRes.value : null);
     } catch (err) {
-      console.error('Failed to load Demand Radar:', err);
+      console.warn('Failed to load Demand Radar:', err);
     } finally {
       setLoading(false);
     }

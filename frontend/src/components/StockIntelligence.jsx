@@ -31,15 +31,14 @@ function StockIntelligence({ onNavigate }) {
   const loadData = async () => {
     try {
       setLoading(true);
-      const [prods, alertsRes] = await Promise.all([
+      const [prodsRes, alertsRes] = await Promise.allSettled([
         getProducts(),
         getInventoryAlerts(),
       ]);
-      setProducts(prods);
-      setAlerts(alertsRes);
+      setProducts(prodsRes.status === 'fulfilled' && Array.isArray(prodsRes.value) ? prodsRes.value : []);
+      setAlerts(alertsRes.status === 'fulfilled' ? alertsRes.value : null);
     } catch (err) {
-      console.error('Failed to load stock intelligence:', err);
-      setError('Unable to load inventory analytics.');
+      console.warn('Failed to load stock intelligence:', err);
     } finally {
       setLoading(false);
     }
