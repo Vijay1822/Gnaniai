@@ -15,12 +15,13 @@ import {
 } from 'lucide-react';
 import MetricCard from './ui/MetricCard';
 import Modal from './ui/Modal';
-import { getProducts, performStockOperation } from '../services/api';
+import { getProducts, performStockOperation, getCachedProducts } from '../services/api';
 
 export default function BranchOperationsModule() {
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [selectedProductId, setSelectedProductId] = useState('');
+  const initialProducts = getCachedProducts() || [];
+  const [products, setProducts] = useState(() => initialProducts);
+  const [loading, setLoading] = useState(false);
+  const [selectedProductId, setSelectedProductId] = useState(() => initialProducts[0]?._id || '');
   const [targetLocation, setTargetLocation] = useState('Godown / Backroom');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -29,7 +30,7 @@ export default function BranchOperationsModule() {
 
   const loadData = async () => {
     try {
-      setLoading(true);
+      if (!products.length) setLoading(true);
       const prods = await getProducts();
       setProducts(Array.isArray(prods) ? prods : []);
       if (prods.length > 0 && !selectedProductId) {

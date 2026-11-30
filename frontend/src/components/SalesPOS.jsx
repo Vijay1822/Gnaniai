@@ -18,7 +18,7 @@ import {
   Calendar,
 } from 'lucide-react';
 
-import { getProducts, createSale, getCachedProducts } from '../services/api';
+import { getProducts, createSale, getCachedProducts, getCachedBusiness } from '../services/api';
 import BarcodeScannerModal from './BarcodeScannerModal';
 import { useLanguage } from '../context/LanguageContext';
 import { getProductImageUrl } from '../services/productImages';
@@ -60,9 +60,10 @@ const STARTER_CART_ITEMS = [
 
 function SalesPOS({ business }) {
   const { lang, t } = useLanguage();
-  const shopName = business?.businessName || business?.storeName || 'StockSaathi Kirana Store';
-  const shopAddress = business?.address || 'Main Road, Market Yard';
-  const shopPhone = business?.phone || '';
+  const currentBusiness = business || getCachedBusiness();
+  const shopName = currentBusiness?.businessName || currentBusiness?.storeName || 'StockSaathi Kirana Store';
+  const shopAddress = currentBusiness?.address || 'Main Road, Market Yard';
+  const shopPhone = currentBusiness?.phone || '';
 
   const [products, setProducts] = useState(() => getCachedProducts() || []);
   const [search, setSearch] = useState('');
@@ -387,8 +388,8 @@ function SalesPOS({ business }) {
     <section className="sales-pos">
       <div className="sales-pos-header">
         <div>
-          <p className="section-eyebrow">POINT OF SALE</p>
-          <h2>Sales & Billing</h2>
+          <p className="section-eyebrow">POINT OF SALE · {shopName.toUpperCase()}</p>
+          <h2>{shopName} · {t('billing.title') || 'Sales & Billing'}</h2>
           <p className="sales-pos-subtitle">
             Create multi-item bills, apply discounts, and generate customer
             receipts.
@@ -655,7 +656,7 @@ function SalesPOS({ business }) {
             <div>
               <h3>
                 <ShoppingCart size={19} />
-                {t('billing.cartTitle') || 'Current Bill'}
+                {shopName} · {t('billing.cartTitle') || 'Customer Bill'}
               </h3>
               <p>Review items, discounts & checkout</p>
             </div>

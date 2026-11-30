@@ -3,6 +3,7 @@ import {
   getProducts,
   getInventoryAlerts,
   createPurchaseOrder,
+  getCachedProducts,
 } from '../services/api';
 import {
   getLowStockItems,
@@ -21,16 +22,16 @@ import {
 } from 'lucide-react';
 
 function StockIntelligence({ onNavigate }) {
-  const [products, setProducts] = useState([]);
+  const [products, setProducts] = useState(() => getCachedProducts() || []);
   const [alerts, setAlerts] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [creatingPoFor, setCreatingPoFor] = useState(null);
 
   const loadData = async () => {
     try {
-      setLoading(true);
+      if (!products.length) setLoading(true);
       const [prodsRes, alertsRes] = await Promise.allSettled([
         getProducts(),
         getInventoryAlerts(),

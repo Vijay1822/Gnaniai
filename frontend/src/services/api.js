@@ -29,6 +29,10 @@ const API_URL = resolveApiUrl();
 let cachedBusiness = null;
 let initPromise = null;
 
+export function getCachedBusiness() {
+  return cachedBusiness || FALLBACK_DEMO_BUSINESS;
+}
+
 export function clearApiAuthSession() {
   cachedBusiness = null;
   initPromise = null;

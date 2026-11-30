@@ -798,7 +798,7 @@ function Dashboard({
               {resolvedPage === 'Sales & POS' && (
                 <>
                   <SalesPOS business={business} />
-                  <SalesHistory />
+                  <SalesHistory business={business} />
                 </>
               )}
               {resolvedPage === 'Suppliers & Procurement' && (
@@ -865,7 +865,7 @@ function App() {
     }
   }, [authBusiness]);
 
-  // Pre-load all lazy section chunks in idle time for zero switching latency
+  // Pre-load all lazy section chunks immediately for zero switching latency
   useEffect(() => {
     const warmCache = () => {
       import('./components/SalesPOS');
@@ -881,11 +881,9 @@ function App() {
       import('./components/AIVoiceWorkspace');
       import('./components/BranchOperationsModule');
     };
-    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-      window.requestIdleCallback(warmCache);
-    } else {
-      setTimeout(warmCache, 200);
-    }
+    // Eagerly pre-warm all chunks immediately in microtask
+    const timer = setTimeout(warmCache, 0);
+    return () => clearTimeout(timer);
   }, []);
 
   // When user logs in or is already authenticated, go to workspace

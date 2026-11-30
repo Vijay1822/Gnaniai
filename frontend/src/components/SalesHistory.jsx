@@ -22,9 +22,15 @@ import {
   returnOrCancelSale,
   getSalesReportCsvUrl,
   getCachedSales,
+  getCachedBusiness,
 } from '../services/api';
 
-function SalesHistory() {
+function SalesHistory({ business }) {
+  const currentBusiness = business || getCachedBusiness();
+  const shopName = currentBusiness?.businessName || currentBusiness?.storeName || 'StockSaathi Kirana Store';
+  const shopAddress = currentBusiness?.address || '';
+  const shopPhone = currentBusiness?.phone || '';
+
   const [sales, setSales] = useState(() => getCachedSales() || []);
   const [summary, setSummary] = useState(null);
   const [paymentFilter, setPaymentFilter] = useState('All');
@@ -183,9 +189,14 @@ function SalesHistory() {
         <div className="modal-backdrop">
           <div className="modal-card invoice-modal">
             <div className="modal-header">
-              <h3>
-                Invoice {selectedSale.invoiceNumber || selectedSale._id.slice(-6)}
-              </h3>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: 'var(--ss-forest-900)' }}>
+                  {shopName}
+                </h3>
+                <span style={{ fontSize: '12.5px', color: 'var(--ss-cream-600)', fontWeight: 600 }}>
+                  Bill / Invoice: {selectedSale.invoiceNumber || selectedSale._id.slice(-6)}
+                </span>
+              </div>
               <button
                 className="catalog-icon-button"
                 onClick={() => setSelectedSale(null)}
@@ -194,6 +205,14 @@ function SalesHistory() {
               </button>
             </div>
             <div className="invoice-body">
+              <div style={{ textAlign: 'center', paddingBottom: '12px', borderBottom: '1px dashed var(--ss-cream-300)', marginBottom: '12px' }}>
+                <h2 style={{ margin: '0 0 2px', fontSize: '20px', fontWeight: 800, color: 'var(--ss-forest-900)' }}>{shopName}</h2>
+                {shopAddress && <div style={{ fontSize: '12px', color: 'var(--ss-cream-600)' }}>{shopAddress}</div>}
+                {shopPhone && <div style={{ fontSize: '12px', color: 'var(--ss-cream-600)' }}>Ph: {shopPhone}</div>}
+                <div style={{ marginTop: '6px', display: 'inline-block', padding: '3px 10px', borderRadius: '6px', background: 'var(--ss-cream-200)', fontSize: '12px', fontWeight: 700, color: 'var(--ss-forest-800)' }}>
+                  Retail Bill / Tax Invoice: {selectedSale.invoiceNumber || selectedSale._id.slice(-6)}
+                </div>
+              </div>
               <div className="invoice-meta">
                 <div>
                   <strong>Customer:</strong> {selectedSale.customerName}
