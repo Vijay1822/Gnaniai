@@ -31,6 +31,7 @@ import {
   getSuppliers,
 } from '../services/api';
 import BarcodeScannerModal from './BarcodeScannerModal';
+import Modal from './ui/Modal';
 import { useLanguage } from '../context/LanguageContext';
 import { getProductImageUrl } from '../services/productImages';
 
@@ -747,247 +748,238 @@ export default function ProductInventory() {
           </div>
 
           {showForm && (
-            <form className="catalog-form" onSubmit={submitProduct}>
-              <div className="catalog-form-title">
-                <div>
-                  <h3>{editingId ? 'Edit product details' : 'Add a product'}</h3>
-                  <p>
-                    Configure units, aliases for voice recognition, supplier,
-                    pricing, and expiry tracking.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="catalog-icon-button"
-                  onClick={closeForm}
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              <div className="catalog-form-grid">
-                <label>
-                  Product name *
-                  <input
-                    required
-                    value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
-                    placeholder="e.g. Ashirvaad Atta"
-                  />
-                </label>
-
-                <label>
-                  Brand
-                  <input
-                    value={form.brand}
-                    onChange={(e) => setForm({ ...form, brand: e.target.value })}
-                    placeholder="e.g. Aashirvaad"
-                  />
-                </label>
-
-                <label>
-                  SKU *
-                  <input
-                    required
-                    value={form.sku}
-                    onChange={(e) => setForm({ ...form, sku: e.target.value })}
-                    placeholder="e.g. ATTA-001"
-                  />
-                </label>
-
-                <label>
-                  Barcode
-                  <input
-                    value={form.barcode}
-                    onChange={(e) =>
-                      setForm({ ...form, barcode: e.target.value })
-                    }
-                    placeholder="e.g. 8901725123456"
-                  />
-                </label>
-
-                <label>
-                  Category
-                  <select
-                    value={form.category}
-                    onChange={(e) =>
-                      setForm({ ...form, category: e.target.value })
-                    }
-                  >
-                    {CATEGORIES.filter((c) => c !== 'All').map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </select>
-                </label>
-
-                <label>
-                  Unit *
-                  <select
-                    value={form.unit}
-                    onChange={(e) => setForm({ ...form, unit: e.target.value })}
-                  >
-                    {SUPPORTED_UNITS.map((unit) => (
-                      <option key={unit} value={unit}>
-                        {unit}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label>
-                  Purchase / Cost price (₹) *
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    required
-                    value={form.costPrice}
-                    onChange={(e) =>
-                      setForm({ ...form, costPrice: e.target.value })
-                    }
-                  />
-                </label>
-
-                <label>
-                  Selling price (₹) *
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    required
-                    value={form.sellingPrice}
-                    onChange={(e) =>
-                      setForm({ ...form, sellingPrice: e.target.value })
-                    }
-                  />
-                </label>
-
-                <label>
-                  Current stock *
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    required
-                    value={form.currentStock}
-                    onChange={(e) =>
-                      setForm({ ...form, currentStock: e.target.value })
-                    }
-                  />
-                </label>
-
-                <label>
-                  Minimum stock alert *
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    required
-                    value={form.minimumStock}
-                    onChange={(e) =>
-                      setForm({ ...form, minimumStock: e.target.value })
-                    }
-                  />
-                </label>
-
-                <label>
-                  Target stock
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={form.targetStock}
-                    onChange={(e) =>
-                      setForm({ ...form, targetStock: e.target.value })
-                    }
-                  />
-                </label>
-
-                <label>
-                  Preferred Supplier
-                  <select
-                    value={form.supplierId}
-                    onChange={(e) =>
-                      setForm({ ...form, supplierId: e.target.value })
-                    }
-                  >
-                    <option value="">— Select supplier —</option>
-                    {suppliers.map((s) => (
-                      <option key={s._id} value={s._id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label style={{ gridColumn: '1 / -1' }}>
-                  Voice Aliases (comma-separated, e.g. atta, wheat flour, godhumapindi)
-                  <input
-                    value={form.aliases}
-                    onChange={(e) =>
-                      setForm({ ...form, aliases: e.target.value })
-                    }
-                    placeholder="atta, aata, wheat flour"
-                  />
-                </label>
-
-                <label style={{ gridColumn: '1 / -1' }}>
-                  Product Image URL or Path (optional, e.g. /products/ashwagandha.jpg or https://...)
-                  <input
-                    value={form.image}
-                    onChange={(e) =>
-                      setForm({ ...form, image: e.target.value })
-                    }
-                    placeholder="/products/basmati_rice.jpg or web link"
-                  />
-                </label>
-
-                <label className="checkbox-inline">
-                  <input
-                    type="checkbox"
-                    checked={form.trackExpiry}
-                    onChange={(e) =>
-                      setForm({ ...form, trackExpiry: e.target.checked })
-                    }
-                  />
-                  Track expiry date for this product
-                </label>
-
-                {form.trackExpiry && (
+            <Modal
+              isOpen={showForm}
+              onClose={closeForm}
+              title={editingId ? `Edit Product — ${form.name || 'Product Details'}` : 'Add New Product'}
+              subtitle="Configure units, pricing, barcodes, voice aliases, and expiry tracking."
+              maxWidth="680px"
+            >
+              <form onSubmit={submitProduct} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <div className="catalog-form-grid" style={{ margin: 0 }}>
                   <label>
-                    Expiry date
+                    Product name *
                     <input
-                      type="date"
-                      value={form.expiryDate}
+                      required
+                      value={form.name}
+                      onChange={(e) => setForm({ ...form, name: e.target.value })}
+                      placeholder="e.g. Ashirvaad Atta"
+                    />
+                  </label>
+
+                  <label>
+                    Brand
+                    <input
+                      value={form.brand}
+                      onChange={(e) => setForm({ ...form, brand: e.target.value })}
+                      placeholder="e.g. Aashirvaad"
+                    />
+                  </label>
+
+                  <label>
+                    SKU *
+                    <input
+                      required
+                      value={form.sku}
+                      onChange={(e) => setForm({ ...form, sku: e.target.value })}
+                      placeholder="e.g. ATTA-001"
+                    />
+                  </label>
+
+                  <label>
+                    Barcode
+                    <input
+                      value={form.barcode}
                       onChange={(e) =>
-                        setForm({ ...form, expiryDate: e.target.value })
+                        setForm({ ...form, barcode: e.target.value })
+                      }
+                      placeholder="e.g. 8901725123456"
+                    />
+                  </label>
+
+                  <label>
+                    Category
+                    <select
+                      value={form.category}
+                      onChange={(e) =>
+                        setForm({ ...form, category: e.target.value })
+                      }
+                    >
+                      {CATEGORIES.filter((c) => c !== 'All').map((c) => (
+                        <option key={c}>{c}</option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label>
+                    Unit *
+                    <select
+                      value={form.unit}
+                      onChange={(e) => setForm({ ...form, unit: e.target.value })}
+                    >
+                      {SUPPORTED_UNITS.map((unit) => (
+                        <option key={unit} value={unit}>
+                          {unit}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label>
+                    Purchase / Cost price (₹) *
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      required
+                      value={form.costPrice}
+                      onChange={(e) =>
+                        setForm({ ...form, costPrice: e.target.value })
                       }
                     />
                   </label>
-                )}
-              </div>
 
-              <div className="catalog-form-actions">
-                <button
-                  type="button"
-                  className="catalog-secondary"
-                  onClick={closeForm}
-                >
-                  Cancel
-                </button>
-                <button
-                  disabled={saving}
-                  className="catalog-primary"
-                  type="submit"
-                >
-                  {saving
-                    ? 'Saving…'
-                    : editingId
-                    ? 'Save changes'
-                    : 'Create product'}
-                </button>
-              </div>
-            </form>
+                  <label>
+                    Selling price (₹) *
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      required
+                      value={form.sellingPrice}
+                      onChange={(e) =>
+                        setForm({ ...form, sellingPrice: e.target.value })
+                      }
+                    />
+                  </label>
+
+                  <label>
+                    Current stock *
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      required
+                      value={form.currentStock}
+                      onChange={(e) =>
+                        setForm({ ...form, currentStock: e.target.value })
+                      }
+                    />
+                  </label>
+
+                  <label>
+                    Minimum stock alert *
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      required
+                      value={form.minimumStock}
+                      onChange={(e) =>
+                        setForm({ ...form, minimumStock: e.target.value })
+                      }
+                    />
+                  </label>
+
+                  <label>
+                    Target stock
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={form.targetStock}
+                      onChange={(e) =>
+                        setForm({ ...form, targetStock: e.target.value })
+                      }
+                    />
+                  </label>
+
+                  <label>
+                    Preferred Supplier
+                    <select
+                      value={form.supplierId}
+                      onChange={(e) =>
+                        setForm({ ...form, supplierId: e.target.value })
+                      }
+                    >
+                      <option value="">— Select supplier —</option>
+                      {suppliers.map((s) => (
+                        <option key={s._id} value={s._id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label style={{ gridColumn: '1 / -1' }}>
+                    Voice Aliases (comma-separated, e.g. atta, wheat flour, godhumapindi)
+                    <input
+                      value={form.aliases}
+                      onChange={(e) =>
+                        setForm({ ...form, aliases: e.target.value })
+                      }
+                      placeholder="atta, aata, wheat flour"
+                    />
+                  </label>
+
+                  <label style={{ gridColumn: '1 / -1' }}>
+                    Product Image URL or Path (optional, e.g. /products/ashwagandha.jpg or https://...)
+                    <input
+                      value={form.image}
+                      onChange={(e) =>
+                        setForm({ ...form, image: e.target.value })
+                      }
+                      placeholder="/products/basmati_rice.jpg or web link"
+                    />
+                  </label>
+
+                  <label className="checkbox-inline">
+                    <input
+                      type="checkbox"
+                      checked={form.trackExpiry}
+                      onChange={(e) =>
+                        setForm({ ...form, trackExpiry: e.target.checked })
+                      }
+                    />
+                    Track expiry date for this product
+                  </label>
+
+                  {form.trackExpiry && (
+                    <label>
+                      Expiry date
+                      <input
+                        type="date"
+                        value={form.expiryDate}
+                        onChange={(e) =>
+                          setForm({ ...form, expiryDate: e.target.value })
+                        }
+                      />
+                    </label>
+                  )}
+                </div>
+
+                <div className="catalog-form-actions" style={{ marginTop: '16px', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                  <button
+                    type="button"
+                    className="catalog-secondary"
+                    onClick={closeForm}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    disabled={saving}
+                    className="catalog-primary"
+                    type="submit"
+                  >
+                    {saving
+                      ? 'Saving…'
+                      : editingId
+                      ? 'Save changes'
+                      : 'Create product'}
+                  </button>
+                </div>
+              </form>
+            </Modal>
           )}
 
           <div className="catalog-toolbar" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
