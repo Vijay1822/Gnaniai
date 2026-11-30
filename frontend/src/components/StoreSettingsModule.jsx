@@ -152,7 +152,7 @@ export default function StoreSettingsModule({ business, onBusinessUpdated }) {
       )}
 
       {/* SETTINGS LAYOUT: SIDEBAR TABS + CONTENT FORM */}
-      <div className="ss-grid-2" style={{ gridTemplateColumns: '240px 1fr', alignItems: 'start' }}>
+      <div className="ss-settings-grid" style={{ alignItems: 'start' }}>
         {/* TABS SIDEBAR */}
         <div className="ss-card" style={{ padding: '8px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>

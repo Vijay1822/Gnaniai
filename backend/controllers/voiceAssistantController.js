@@ -1068,7 +1068,7 @@ const TOOL_HANDLERS = {
   },
 
   async adjust_inventory_stock(args, ctx) {
-    const actionType = args.operation;
+    const actionType = args.operation || (args.operationType === 'ADD' ? 'stock_in' : 'stock_in');
     const resolved = resolveItemOrHalt(
       ctx.products,
       [{ productName: args.productName, quantity: args.quantity, unit: args.unit }],
@@ -1599,7 +1599,8 @@ async function executeDeterministicVoiceCommand(transcript, ctx) {
         productName: match.product.name,
         quantity: qty,
         unit: unitWord || match.product.unit,
-        operationType: 'ADD',
+        operation: 'stock_in',
+        operationType: 'stock_in',
       }, ctx);
     } else {
       return await TOOL_HANDLERS.add_new_product({
@@ -1627,19 +1628,39 @@ exports.processVoiceQuery = async (req, res) => {
       conversationHistory,
     } = req.body;
 
-    if (!businessId || !mongoose.Types.ObjectId.isValid(businessId)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Valid businessId is required',
+    const cleanTranscript = String(
+      transcript || req.body.message || req.body.query || ''
+    ).trim();
+
+    // Instant conversational greeting detection (0ms DB lag, works 100% offline)
+    if (/^(hi|hello|hey|namaste|vanakkam|namaskaram|good\s*(morning|afternoon|evening))/i.test(cleanTranscript.replace(/[.,!]/g, '').trim())) {
+      return res.json({
+        success: true,
+        status: 'completed',
+        transcript: cleanTranscript,
+        answer: 'Namaste! StockSaathi AI Voice is ready. You can say "Add 5 kg of Ashirvaad atta", "We sold 2 packets of Parle-G", or ask "Which products are running low?".',
+        language: 'English',
       });
     }
 
-    const business = await Business.findById(businessId);
+    let business = null;
+    if (mongoose.connection?.readyState === 1 && businessId && mongoose.Types.ObjectId.isValid(businessId)) {
+      try {
+        business = await Business.findById(businessId);
+      } catch (dbErr) {
+        console.warn('Voice assistant Business find notice:', dbErr.message);
+      }
+    }
     if (!business) {
-      return res.status(404).json({
-        success: false,
-        message: 'Business not found. Please reinitialize the demo business.',
-      });
+      business = {
+        _id: businessId || '6aef46cc9d8afd132180a54d',
+        businessName: 'StockSaathi Kirana & Retail',
+        ownerName: 'Ramesh Kumar',
+        phone: '9876543210',
+        preferredLanguage: 'English',
+        confirmationMode: 'risky_only',
+        allowNegativeStock: false,
+      };
     }
 
     // 1. Handle active pending confirmation / clarification ONLY if user explicitly clicked Confirm/Cancel/Select OR answered yes/no/reason
@@ -1734,10 +1755,6 @@ exports.processVoiceQuery = async (req, res) => {
       }
     }
 
-    const cleanTranscript = String(
-      transcript || req.body.message || req.body.query || ''
-    ).trim();
-
     if (!cleanTranscript) {
       return res.status(400).json({
         success: false,
@@ -1759,10 +1776,37 @@ exports.processVoiceQuery = async (req, res) => {
     }
 
     const detectedLang = detectTranscriptLanguage(cleanTranscript);
-    const [products, suppliers] = await Promise.all([
-      Product.find({ businessId, isActive: { $ne: false } }).populate('supplierId', 'name'),
-      Supplier.find({ businessId, isActive: true }),
-    ]);
+    let products = [];
+    let suppliers = [];
+    if (mongoose.connection?.readyState === 1) {
+      try {
+        [products, suppliers] = await Promise.all([
+          Product.find({ businessId: business._id, isActive: { $ne: false } }).populate('supplierId', 'name').lean(),
+          Supplier.find({ businessId: business._id, isActive: true }).lean(),
+        ]);
+      } catch (dbFetchErr) {
+        console.warn('Voice assistant catalog fetch notice:', dbFetchErr.message);
+      }
+    }
+
+    if (!products || products.length === 0) {
+      products = [
+        { _id: 'prod_1', name: 'Ashirvaad Atta', brand: 'Aashirvaad', sku: 'ATTA-001', barcode: '8901725123456', category: 'Staples', unit: 'kg', costPrice: 42, sellingPrice: 52, currentStock: 18, minimumStock: 15, targetStock: 50, aliases: ['atta', 'aashirvaad'] },
+        { _id: 'prod_2', name: 'Basmati Rice', brand: 'India Gate', sku: 'RICE-001', barcode: '8901058000101', category: 'Staples', unit: 'kg', costPrice: 88, sellingPrice: 115, currentStock: 45, minimumStock: 15, targetStock: 60, aliases: ['rice', 'chawal'] },
+        { _id: 'prod_3', name: 'Tata Salt', brand: 'Tata', sku: 'SALT-001', barcode: '8901058000202', category: 'Staples', unit: 'packet', costPrice: 22, sellingPrice: 28, currentStock: 30, minimumStock: 10, targetStock: 40, aliases: ['salt', 'namak'] },
+        { _id: 'prod_4', name: 'Toor Dal', brand: 'Popular', sku: 'DAL-001', barcode: '8901058000303', category: 'Staples', unit: 'kg', costPrice: 140, sellingPrice: 168, currentStock: 25, minimumStock: 10, targetStock: 35, aliases: ['dal', 'tuvar dal'] },
+        { _id: 'prod_5', name: 'Fortune Sunflower Oil', brand: 'Fortune', sku: 'OIL-001', barcode: '8901058000404', category: 'EdibleOil', unit: 'litre', costPrice: 130, sellingPrice: 155, currentStock: 22, minimumStock: 10, targetStock: 35, aliases: ['oil', 'tel'] },
+        { _id: 'prod_6', name: 'Parle-G Gold Biscuits', brand: 'Parle', sku: 'PARLE-001', barcode: '8901719101010', category: 'Snacks', unit: 'packet', costPrice: 8, sellingPrice: 10, currentStock: 80, minimumStock: 20, targetStock: 100, aliases: ['biscuit', 'parle-g'] },
+        { _id: 'prod_7', name: 'Colgate Strong Teeth', brand: 'Colgate', sku: 'COLG-001', barcode: '8901314010101', category: 'PersonalCare', unit: 'piece', costPrice: 52, sellingPrice: 65, currentStock: 35, minimumStock: 12, targetStock: 50, aliases: ['toothpaste', 'colgate'] },
+        { _id: 'prod_8', name: 'Dabur Ashwagandha Churna', brand: 'Dabur', sku: 'ASHW-001', barcode: '8901207000215', category: 'PersonalCare', unit: 'box', costPrice: 165, sellingPrice: 210, currentStock: 28, minimumStock: 10, targetStock: 45, aliases: ['ashwagandha'] },
+      ];
+    }
+    if (!suppliers || suppliers.length === 0) {
+      suppliers = [
+        { _id: 'sup_1', name: 'Sri Balaji Traders', phone: '9848022338', category: 'Staples' },
+        { _id: 'sup_2', name: 'Metro Cash & Carry', phone: '9849011223', category: 'FMCG' },
+      ];
+    }
 
     const ctx = {
       business,

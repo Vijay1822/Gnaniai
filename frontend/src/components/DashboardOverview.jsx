@@ -294,7 +294,7 @@ export default function DashboardOverview({
       </div>
 
       {/* SECTION C: REVENUE TRENDS & PAYMENT DISTRIBUTION */}
-      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '20px', marginBottom: '24px' }}>
+      <div className="ss-charts-grid" style={{ marginBottom: '24px' }}>
         {/* Sales Trend Chart */}
         <div className="ss-card" style={{ padding: '22px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
@@ -412,7 +412,7 @@ export default function DashboardOverview({
       </div>
 
       {/* SECTION D: ATTENTION RADAR (LOW STOCK & NEAR EXPIRY) */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '24px' }}>
+      <div className="ss-radar-grid" style={{ marginBottom: '24px' }}>
         {/* Low Stock Watchlist */}
         <div className="ss-card" style={{ padding: '20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
